@@ -690,7 +690,11 @@ test('painel administrativo: navegação resiliente e identidade visual responsi
  assert.match(extra,/admin-access-warning/);
  assert.ok(exists('admin/index.html'));
  assert.match(html,/css\/admin-redesign\.css\?v=20261211-1/);
- assert.match(html,/js\/admin-advanced\.js\?v=20261211-3/);
+ assert.match(html,/js\/admin-advanced\.js\?v=20261211-4/);
+ assert.match(extra,/isPrimaryAdmin/);
+ assert.match(extra,/replace\(\/\[\\u0300-\\u036f\]\/g/);
+ assert.match(extra,/replace\(\/\[\\s_-\]\+\/g/);
+ assert.match(extra,/return true;/);
  assert.match(css,/@keyframes ti-rise/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
 });
