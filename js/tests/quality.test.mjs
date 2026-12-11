@@ -417,7 +417,9 @@ test('painel administrativo: arquivos, autenticação e sessão não expõem seg
  assert.match(backend,/apiVersion:TEMPERO_API_VERSION/);
  assert.match(js,/não reconhece a autenticação administrativa/);
  assert.match(css,/\.top-actions\[hidden\]/);
- assert.match(js,/adminLogin/);\n assert.match(js,/localStorage\.setItem\('tempero_admin_token'/);\n assert.match(js,/localStorage\.getItem\('tempero_admin_token'/);
+ assert.match(js,/adminLogin/);
+ assert.match(js,/localStorage\.setItem\('tempero_admin_token'/);
+ assert.match(js,/localStorage\.getItem\('tempero_admin_token'/);
  assert.match(js,/crypto\.subtle/);
  assert.match(js,/adminUpdateStatus/);
  assert.match(js,/adminChangePassword/);
@@ -705,7 +707,8 @@ test('painel administrativo: códigos JavaScript e Apps Script são sintaticamen
 
 test('painel administrativo: navegação resiliente e identidade visual responsiva',()=>{
  const extra=read('js/admin-advanced.js'),html=read('admin.html'),css=read('css/admin-redesign.css');
- assert.match(extra,/localStorage\.getItem\('tempero_admin_token'/);\n assert.match(extra,/const roleDefaults=\{/);
+ assert.match(extra,/localStorage\.getItem\('tempero_admin_token'/);
+ assert.match(extra,/const roleDefaults=\{/);
  assert.match(extra,/function canAccess\(capability\)/);
  assert.match(extra,/const isPrimaryAdmin=\['admin','administrador'/);
  assert.match(extra,/normalize\('NFD'\)/);
@@ -737,11 +740,15 @@ test('painel administrativo: workspace completo com navegação lateral e atalho
 });
 test('painel administrativo: abertura animada usa a logo oficial e respeita movimento reduzido',()=>{
  const html=read('admin.html'),js=read('js/admin-splash.js'),css=read('css/admin-redesign.css');
- assert.match(html,/id="admin-splash"/);\n assert.match(js,/function concluirBoasVindas\(data\)/);\n assert.match(js,/Bem-vindo, '\+firstName/);\n assert.match(css,/\.admin-login-loading\.is-visible/);
+ assert.match(html,/id="admin-splash"/);
+ assert.match(js,/function concluirBoasVindas\(data\)/);
+ assert.match(js,/Bem-vindo, '\+firstName/);
+ assert.match(css,/\.admin-login-loading\.is-visible/);
  assert.match(html,/assets\/images\/marca\/LOGO\.PNG/);
  assert.match(html,/js\/admin-splash\.js\?v=20261211-2/);
  assert.match(html,/css\/admin-redesign\.css\?v=20261211-5/);
- assert.match(js,/const logo = splash\.querySelector\('img'\)/);\n assert.doesNotMatch(js,/tempero_admin_splash_seen/);
+ assert.match(js,/const logo = splash\.querySelector\('img'\)/);
+ assert.doesNotMatch(js,/tempero_admin_splash_seen/);
  assert.match(js,/prefers-reduced-motion/);
  assert.match(js,/is-leaving/);
  assert.match(css,/\.admin-splash-logo-wrap/);
