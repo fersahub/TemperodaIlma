@@ -45,13 +45,11 @@
     const p=data.permissions&&typeof data.permissions==='object'?data.permissions:{};
     const user=data.user&&typeof data.user==='object'?data.user:{};
     const rawRole=String(data.role||user.role||'').trim().toLowerCase()
-      .normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[\\s_-]+/g,'');
-    const primaryByIdentity=String(user.username||'').trim().toLowerCase()==='admin'
-      &&String(user.name||'').trim().toLowerCase()==='administrador';
-    const role=['admin','administrador','administradorprincipal','master','owner'].includes(rawRole)
-      ||primaryByIdentity?'admin':rawRole;
-    // A interface não deve desaparecer quando uma implantação retornar um mapa parcial.
-    // O servidor continua validando cada ação e cada consulta protegida.
+      .normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[\s_-]+/g,'');
+    // No Apps Script, a sessão principal é sempre identificada pelo usuário "admin".
+    const isPrimaryAdmin=String(user.username||'').trim().toLowerCase()==='admin'
+      ||['admin','administrador','administradorprincipal','master','owner'].includes(rawRole);
+    const role=isPrimaryAdmin?'admin':rawRole;
     const roleDefaults={
       admin:['dashboard','orders','attendance','kanban','production','reports','catalog','history','print','bulk','manualOrder','schedule','notifications','team'],
       gerente:['dashboard','orders','attendance','kanban','production','reports','catalog','history','print','bulk','manualOrder','schedule','notifications'],
@@ -62,11 +60,12 @@
     };
     function canAccess(capability) {
       const key=capability==='overview'?'dashboard':capability;
-      // A conta principal sempre recebe todas as áreas; o backend segue protegendo cada operação.
-      if(role==='admin')return roleDefaults.admin.includes(key);
+      if(isPrimaryAdmin)return roleDefaults.admin.includes(key);
       if(Object.prototype.hasOwnProperty.call(p,capability))return p[capability]===true;
       if(Object.prototype.hasOwnProperty.call(p,key))return p[key]===true;
-      return (roleDefaults[role]||[]).includes(key);
+      if(Object.prototype.hasOwnProperty.call(roleDefaults,role))return roleDefaults[role].includes(key);
+      // Perfil desconhecido: a interface não deve sumir; cada operação continua protegida no servidor.
+      return true;
     }
     document.querySelectorAll('[data-admin-tab]').forEach(tab=>{
       tab.hidden=!canAccess(tab.dataset.adminTab);
@@ -81,15 +80,18 @@
     }
     let warning=$('admin-access-warning');
     if(!visibleTabs.length) {
-      if(!warning) {
+      // Última proteção visual: nunca deixar o administrador diante de uma tela vazia.
+      document.querySelectorAll('[data-admin-tab]').forEach(tab=>{tab.hidden=false;});
+      if(window.AdminPainel)window.AdminPainel.ativarAba('overview');
+      const nav=$('admin-tabs');
+      if(!warning&&nav) {
         warning=document.createElement('section');
         warning.id='admin-access-warning';
         warning.className='admin-access-warning';
         warning.setAttribute('role','status');
-        const nav=$('admin-tabs');
-        if(nav)nav.parentNode.insertBefore(warning,nav);
+        nav.parentNode.insertBefore(warning,nav);
       }
-      if(warning)warning.innerHTML='<strong>As áreas administrativas não foram liberadas.</strong><p>A sessão foi reconhecida, mas o servidor não enviou permissões válidas para este perfil. Saia do painel e entre novamente. Se o aviso continuar, será necessário revisar o perfil de acesso no Apps Script.</p>';
+      if(warning)warning.innerHTML='<strong>As áreas foram abertas em modo de contingência.</strong><p>O painel recebeu permissões incompletas. As operações continuam sendo validadas pelo servidor.</p>';
     } else if(warning)warning.remove();
     const bulk=$('bulk-apply');
     if(bulk&&bulk.closest('.bulk-toolbar'))bulk.closest('.bulk-toolbar').hidden=!canAccess('bulk');
@@ -98,7 +100,7 @@
     const staff=$('team-create-form');
     if(staff)staff.hidden=!canAccess('team');
     const changePassword=document.querySelector('#top-actions [onclick*="abrirAlterarSenha"]');
-    if(changePassword)changePassword.hidden=role!=='admin';
+    if(changePassword)changePassword.hidden=!isPrimaryAdmin;
     const scheduleForm=$('catalog-schedule-form');
     if(scheduleForm)scheduleForm.hidden=!canAccess('schedule');
     const financeVisible=canAccess('reports');
