@@ -417,3 +417,14 @@ input:focus,select:focus,textarea:focus{
  .admin-splash,.admin-splash *{animation:none!important;transition:none!important}
  #admin-splash{display:none!important}
 }
+
+/* Tela breve de carregamento e boas-vindas após autenticação. */
+.admin-login-loading{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:22px;background:rgba(18,38,26,.94);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .22s ease,visibility .22s ease}
+.admin-login-loading.is-visible{opacity:1;visibility:visible;pointer-events:auto}
+.admin-login-loading-card{width:min(390px,100%);padding:34px 26px;text-align:center;color:#fff;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);border-radius:20px;box-shadow:0 24px 70px rgba(0,0,0,.2);backdrop-filter:blur(12px)}
+.admin-login-loading-kicker{margin:18px 0 8px;font-size:10px;letter-spacing:.18em;font-weight:800;color:#c8d9c9}
+.admin-login-loading-card h2{margin:0;font-family:Georgia,serif;font-size:26px;font-weight:600;color:#fff}
+.admin-login-loading-card>p:last-child{margin:10px 0 0;font-size:12px;line-height:1.5;color:rgba(255,255,255,.78)}
+.admin-login-spinner{width:34px;height:34px;margin:0 auto;border:3px solid rgba(255,255,255,.25);border-top-color:#fff;border-radius:50%;animation:admin-login-spin .8s linear infinite}
+@keyframes admin-login-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.admin-login-loading,.admin-login-spinner{transition:none;animation:none}}
