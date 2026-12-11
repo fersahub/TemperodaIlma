@@ -4,7 +4,7 @@
   const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const money = value => Number(value||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
   const dateText = value => String(value||'').trim();
-  let data = null, lastReport = null, selectedOrders = new Set();
+  let data = null, lastReport = null, selectedOrders = new Set(), reportInicializado=false;
 
   function toast(message) {
     const el=$('admin-toast'); if(!el)return;
@@ -60,6 +60,10 @@
     if(manual)manual.hidden=p.manualOrder!==true;
     const staff=$('team-create-form');
     if(staff)staff.hidden=p.team!==true;
+    const changePassword=document.querySelector('#top-actions [onclick*="abrirAlterarSenha"]');
+    if(changePassword)changePassword.hidden=data.role!=='admin';
+    const scheduleForm=$('catalog-schedule-form');
+    if(scheduleForm)scheduleForm.hidden=p.schedule!==true;
   }
   function renderOverview() {
     if(!data)return;
@@ -319,6 +323,7 @@
   }
   function refreshAll() {
     if(!data)return;
+    selectedOrders.clear();
     applyPermissions();renderOverview();renderAttendance();renderKanban();renderProduction();
     renderCatalogExtras();renderBulkStatus();renderTeam();renderManualOrderOptions();
     attachOrderCheckboxes();applyAdvancedOrderFilters();updateSelectedCount();
@@ -355,15 +360,17 @@
     $('manual-combo')?.addEventListener('change',renderManualFlavors);
     $('manual-neighborhood')?.addEventListener('change',updateManualTotal);
     $('manual-payment')?.addEventListener('change',()=>$('manual-change-wrap').hidden=$('manual-payment').value!=='Dinheiro');
-    window.addEventListener('admin:data-loaded',event=>{data=event.detail;refreshAll();});
+    window.addEventListener('admin:data-loaded',event=>{
+      data=event.detail;refreshAll();
+      if(!reportInicializado&&data.permissions&&data.permissions.reports){reportInicializado=true;gerarRelatorio();}
+    });
     window.addEventListener('admin:logout',()=>{data=null;selectedOrders.clear();lastReport=null;});
     const list=$('orders-list');
     if(list&&window.MutationObserver)new MutationObserver(()=>{if(!data)return;attachOrderCheckboxes();applyAdvancedOrderFilters();}).observe(list,{childList:true});
-    // Intervalos padrão para os relatórios: mês corrente.
+    // Intervalo inicial do relatório: mês corrente; a consulta aguarda autenticação.
     const now=new Date(),first=new Date(now.getFullYear(),now.getMonth(),1);
     const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
     if($('report-from'))$('report-from').value=iso(first);
     if($('report-to'))$('report-to').value=iso(now);
-    if($('report-form'))gerarRelatorio();
   });
 })();
