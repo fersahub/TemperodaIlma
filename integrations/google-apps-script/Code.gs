@@ -362,13 +362,14 @@ function respostaTexto_(dados) {
  * Mantém a aba Avaliacoes existente e cria as novas abas na mesma planilha.
  * ------------------------------------------------------------------ */
 
-var TEMPERO_API_VERSION = '2026.12.11.3';
+var TEMPERO_API_VERSION = '2026.12.11.4';
 
 var GESTAO = {
   ADMIN_SECRET_PROPERTY: 'TEMPERODA_ILMA_ADMIN_SECRET',
   ADMIN_SESSION_VERSION_PROPERTY: 'TEMPERODA_ILMA_ADMIN_SESSION_VERSION',
   ADMIN_SETUP_CODE_HASH_PROPERTY: 'TEMPERODA_ILMA_ADMIN_SETUP_CODE_HASH',
   ADMIN_SETUP_CODE_EXPIRES_PROPERTY: 'TEMPERODA_ILMA_ADMIN_SETUP_CODE_EXPIRES',
+  STAFF_SESSION_VERSION_PREFIX: 'TEMPERODA_ILMA_STAFF_SESSION_VERSION_',
   SHEETS: {
     ORDERS: 'Pedidos',
     ITEMS: 'ItensPedidos',
@@ -793,7 +794,7 @@ function doGet(e) {
       var resultado = op ? JSON.parse(op) : {ok:false,pending:true,message:'Operação ainda não confirmada pelo servidor.'};
       // Cadastro ou troca de senha revoga a sessão ou ocorre antes do primeiro login.
       // O ID aleatório da operação permite consultar o resultado por apenas cinco minutos.
-      if (!validarSessaoAdmin_(params.token) && !(resultado && (resultado.passwordChanged === true || resultado.passwordSetup === true))) {
+      if (!validarSessaoAdmin_(params.token) && !(resultado && (resultado.passwordChanged === true || resultado.passwordSetup === true || resultado.staffKeyChanged === true))) {
         return resposta_(callback,{ok:false,code:'SESSION_INVALID',message:'Sessão inválida ou expirada.'});
       }
       return resposta_(callback,resultado);
@@ -867,9 +868,11 @@ function doPost(e) {
   if (action === 'adminUpdateStatus') return executarOperacaoAdmin_(params,'status');
   if (action === 'adminMarkNotification') return executarOperacaoAdmin_(params,'notification');
   if (action === 'adminChangePassword') return executarOperacaoAdmin_(params,'password');
+  if (action === 'adminChangeStaffKey') return executarOperacaoAdmin_(params,'staffKey');
   if (action === 'adminSaveCatalog') return executarOperacaoAdmin_(params,'catalog');
   if (action === 'adminCreateStaff') return executarOperacaoAdmin_(params,'createStaff');
   if (action === 'adminToggleStaff') return executarOperacaoAdmin_(params,'toggleStaff');
+  if (action === 'adminResetStaffKey') return executarOperacaoAdmin_(params,'resetStaffKey');
   if (action === 'adminBulkUpdate') return executarOperacaoAdmin_(params,'bulkStatus');
   if (action === 'adminCreateOrder') return executarOperacaoAdmin_(params,'manualOrder');
   if (action === 'adminScheduleCatalog') return executarOperacaoAdmin_(params,'scheduleCatalog');
@@ -878,8 +881,11 @@ function doPost(e) {
 
 function criarDesafioAdmin_(callback,params) {
   var username=limparCampo_(params&&params.username,40).toLowerCase();
-  var secret=PropertiesService.getScriptProperties().getProperty(GESTAO.ADMIN_SECRET_PROPERTY);
-  if(!secret) return resposta_(callback,{ok:false,code:'ADMIN_NOT_CONFIGURED',message:'A senha administrativa ainda não foi configurada neste projeto do Apps Script.'});
+  // A conta da equipe autentica pela própria chave e não depende da senha principal.
+  if(!username) {
+    var secret=PropertiesService.getScriptProperties().getProperty(GESTAO.ADMIN_SECRET_PROPERTY);
+    if(!secret) return resposta_(callback,{ok:false,code:'ADMIN_NOT_CONFIGURED',message:'A senha do administrador principal ainda não foi configurada neste projeto do Apps Script.'});
+  }
   var nonce=Utilities.getUuid().replace(/-/g,'')+Utilities.getUuid().replace(/-/g,'');
   var dados={mode:username?'staff':'master',username:username};
   CacheService.getScriptCache().put('temp-admin-nonce:'+nonce,JSON.stringify(dados),120);
@@ -900,7 +906,7 @@ function autenticarAdmin_(params) {
     if(!usuario||usuario.ativo!==true) return resposta_(params.callback,{ok:false,code:'INVALID_CREDENTIALS',message:'Usuário ou chave de acesso incorretos.'});
     var esperadoEquipe=Utilities.base64Encode(Utilities.computeHmacSha256Signature(nonce,usuario.hash));
     if(!compararSeguro_(esperadoEquipe,proof)) return resposta_(params.callback,{ok:false,code:'INVALID_CREDENTIALS',message:'Usuário ou chave de acesso incorretos.'});
-    sessao={version:versaoSessao,role:usuario.perfil,userId:usuario.id,name:usuario.nome,username:usuario.usuario};
+    sessao={version:versaoSessao,staffSessionVersion:obterVersaoSessaoEquipe_(usuario.id),role:usuario.perfil,userId:usuario.id,name:usuario.nome,username:usuario.usuario};
     var aba=abaGestao_(GESTAO.SHEETS.USERS);
     aba.getRange(usuario.row,8).setValue(new Date());
   } else {
@@ -932,6 +938,22 @@ function buscarUsuarioEquipe_(username) {
   return null;
 }
 
+function propriedadeVersaoSessaoEquipe_(userId) {
+  var id=String(userId||'').replace(/[^A-Za-z0-9_-]/g,'');
+  if(!id)throw new Error('Usuário de equipe não identificado.');
+  return GESTAO.STAFF_SESSION_VERSION_PREFIX+id;
+}
+function obterVersaoSessaoEquipe_(userId) {
+  return String(PropertiesService.getScriptProperties().getProperty(propriedadeVersaoSessaoEquipe_(userId))||'1');
+}
+function invalidarSessoesEquipe_(userId) {
+  var props=PropertiesService.getScriptProperties(),key=propriedadeVersaoSessaoEquipe_(userId);
+  var atual=Number(props.getProperty(key)||'1');
+  if(!isFinite(atual)||atual<1)atual=1;
+  props.setProperty(key,String(atual+1));
+  return String(atual+1);
+}
+
 function compararSeguro_(a,b) {
   a=String(a); b=String(b);
   var tamanho=Math.max(a.length,b.length),diferenca=a.length^b.length;
@@ -951,6 +973,7 @@ function obterSessaoAdmin_(token) {
     if(sessao.userId&&sessao.userId!=='master'){
       var usuario=buscarUsuarioEquipe_(String(sessao.username||''));
       if(!usuario||usuario.ativo!==true||usuario.id!==sessao.userId)return null;
+      if(String(sessao.staffSessionVersion||'1')!==obterVersaoSessaoEquipe_(sessao.userId))return null;
     }
     return sessao;
   }catch(e){return null;}
@@ -959,6 +982,7 @@ function validarSessaoAdmin_(token) {return Boolean(obterSessaoAdmin_(token));}
 function permissaoAdmin_(sessao,capacidade) {
   if(!sessao)return false;
   if(sessao.role==='admin')return true;
+  if(capacidade==='staffSelfKey')return Boolean(sessao.userId&&sessao.userId!=='master'&&sessao.username);
   var regras={
     gerente:['dashboard','orders','attendance','kanban','production','reports','catalog','history','print','bulk','manualOrder','schedule','notifications'],
     atendimento:['dashboard','orders','attendance','kanban','history','manualOrder','notifications'],
@@ -1480,9 +1504,37 @@ function alternarUsuarioEquipeAdmin_(payload,sessao) {
   var rows=aba.getRange(2,1,ultima-1,GESTAO.USER_HEADERS.length).getValues();
   for(var i=0;i<rows.length;i++)if(String(rows[i][0])===id) {
     aba.getRange(i+2,6).setValue(active);
-    return {ok:true,message:active?'Acesso reativado.':'Acesso desativado.'};
+    invalidarSessoesEquipe_(id);
+    return {ok:true,message:active?'Acesso reativado. As sessões anteriores foram encerradas.':'Acesso desativado. As sessões existentes foram encerradas.'};
   }
   throw new Error('Usuário não encontrado.');
+}
+function redefinirChaveEquipeAdmin_(payload,sessao) {
+  if(!sessao||sessao.role!=='admin')throw new Error('Somente o administrador principal pode redefinir chaves da equipe.');
+  var id=limparCampo_(payload&&payload.id,60);
+  if(!id)throw new Error('Usuário não identificado.');
+  var aba=abaGestao_(GESTAO.SHEETS.USERS),ultima=aba.getLastRow();
+  if(ultima<2)throw new Error('Não há usuários cadastrados.');
+  var rows=aba.getRange(2,1,ultima-1,GESTAO.USER_HEADERS.length).getValues();
+  for(var i=0;i<rows.length;i++)if(String(rows[i][0])===id) {
+    var accessKey=Utilities.getUuid().replace(/-/g,'')+Utilities.getUuid().replace(/-/g,'');
+    aba.getRange(i+2,4).setValue(hashChaveEquipe_(accessKey));
+    invalidarSessoesEquipe_(id);
+    return {ok:true,user:{id:id,name:String(rows[i][1]||''),username:String(rows[i][2]||''),active:rows[i][5]===true},accessKey:accessKey,
+      message:rows[i][5]===true?'Nova chave gerada. A chave anterior foi invalidada; copie e entregue a nova chave.':'Nova chave gerada. O acesso continua desativado até ser reativado.'};
+  }
+  throw new Error('Usuário não encontrado.');
+}
+function alterarChavePropriaEquipe_(payload,sessao) {
+  if(!sessao||sessao.role==='admin'||!sessao.userId||sessao.userId==='master')throw new Error('Esta função está disponível somente para usuários da equipe.');
+  var usuario=buscarUsuarioEquipe_(String(sessao.username||''));
+  if(!usuario||usuario.ativo!==true||usuario.id!==sessao.userId)throw new Error('Este acesso não está mais ativo. Entre novamente com o administrador.');
+  var chaveAtual=String(payload&&payload.currentKey||''),novaChave=validarSenhaAdmin_(payload&&payload.newKey);
+  if(!compararSeguro_(hashChaveEquipe_(chaveAtual),usuario.hash))throw new Error('A chave atual está incorreta. Confira a chave usada para entrar no painel.');
+  if(compararSeguro_(hashChaveEquipe_(novaChave),usuario.hash))throw new Error('A nova chave precisa ser diferente da chave atual.');
+  abaGestao_(GESTAO.SHEETS.USERS).getRange(usuario.row,4).setValue(hashChaveEquipe_(novaChave));
+  invalidarSessoesEquipe_(usuario.id);
+  return {ok:true,staffKeyChanged:true,message:'Sua chave foi alterada. Entre novamente com seu usuário e a nova chave.'};
 }
 function programarCatalogoAdmin_(payload,sessao) {
   var id=String(payload.id||''),active=payload.active===true;
@@ -1597,7 +1649,7 @@ function executarOperacaoAdmin_(params,tipo) {
     var sessao=obterSessaoAdmin_(params.token);
     if(!sessao)throw new Error('Sessão inválida ou expirada.');
     var capacidade=tipo==='status'?(sessao.role==='cozinha'?'kitchenStatus':sessao.role==='entrega'?'deliveryStatus':'orders'):
-      ({notification:'notifications',password:'team',catalog:'catalog',createStaff:'team',toggleStaff:'team',bulkStatus:'bulk',manualOrder:'manualOrder',scheduleCatalog:'schedule'}[tipo]||'adminOnly');
+      ({notification:'notifications',password:'team',staffKey:'staffSelfKey',catalog:'catalog',createStaff:'team',toggleStaff:'team',resetStaffKey:'team',bulkStatus:'bulk',manualOrder:'manualOrder',scheduleCatalog:'schedule'}[tipo]||'adminOnly');
     if(!permissaoAdmin_(sessao,capacidade))throw new Error('Seu perfil não tem permissão para esta operação.');
     var payload=JSON.parse(String(params.payload||'{}')),lock=LockService.getScriptLock();
     lock.waitLock(10000);
@@ -1606,9 +1658,11 @@ function executarOperacaoAdmin_(params,tipo) {
       if(tipo==='status')resultado=atualizarStatusPedidoAdmin_(payload,sessao);
       else if(tipo==='notification')resultado=marcarNotificacaoAdmin_(payload);
       else if(tipo==='password')resultado=alterarSenhaAdmin_(payload);
+      else if(tipo==='staffKey')resultado=alterarChavePropriaEquipe_(payload,sessao);
       else if(tipo==='catalog')resultado=atualizarCatalogoAdmin_(payload,sessao);
       else if(tipo==='createStaff')resultado=criarUsuarioEquipeAdmin_(payload,sessao);
       else if(tipo==='toggleStaff')resultado=alternarUsuarioEquipeAdmin_(payload,sessao);
+      else if(tipo==='resetStaffKey')resultado=redefinirChaveEquipeAdmin_(payload,sessao);
       else if(tipo==='bulkStatus')resultado=atualizarStatusEmLoteAdmin_(payload,sessao);
       else if(tipo==='manualOrder')resultado=criarPedidoManualAdmin_(payload,sessao);
       else if(tipo==='scheduleCatalog')resultado=programarCatalogoAdmin_(payload,sessao);
