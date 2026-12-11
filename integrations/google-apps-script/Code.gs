@@ -362,7 +362,7 @@ function respostaTexto_(dados) {
  * Mantém a aba Avaliacoes existente e cria as novas abas na mesma planilha.
  * ------------------------------------------------------------------ */
 
-var TEMPERO_API_VERSION = '2026.11.20.7';
+var TEMPERO_API_VERSION = '2026.12.11.1';
 
 var GESTAO = {
   ADMIN_SECRET_PROPERTY: 'TEMPERODA_ILMA_ADMIN_SECRET',
@@ -376,7 +376,10 @@ var GESTAO = {
     SETTINGS: 'Configuracoes',
     SHIPPING: 'Fretes',
     PRODUCTS: 'Produtos',
-    CATALOG: 'Catalogo'
+    CATALOG: 'Catalogo',
+    USERS: 'Usuarios',
+    CATALOG_HISTORY: 'HistoricoCatalogo',
+    CATALOG_SCHEDULE: 'ProgramacaoCatalogo'
   },
   ORDER_HEADERS: [
     'ID do pedido','Código de avaliação','Criado em','Atualizado em','Status',
@@ -405,6 +408,9 @@ var GESTAO = {
   SHIPPING_HEADERS: ['Bairro','Taxa','Ativo'],
   PRODUCT_HEADERS: ['ID','Produto','Categoria','Disponível'],
   CATALOG_HEADERS: ['ID','Tipo','Nome','Categoria','Tamanho','Quantidade','Preço','Ativo','Atualizado em'],
+  USER_HEADERS: ['ID','Nome','Usuário','Hash da chave','Perfil','Ativo','Criado em','Último acesso'],
+  CATALOG_HISTORY_HEADERS: ['ID','Catalogo ID','Data e hora','Preço anterior','Preço novo','Ativo anterior','Ativo novo','Responsável'],
+  CATALOG_SCHEDULE_HEADERS: ['ID','Catalogo ID','Novo status','Efetivar em','Aplicada em','Criada em','Responsável'],
   STATUSES: [
     'Aguardando confirmação','Pedido confirmado','Em preparação',
     'Pronto para entrega','Saiu para entrega','Entregue','Cancelado'
@@ -531,7 +537,9 @@ function garantirCatalogo_(planilha) {
   return aba;
 }
 function lerCatalogo_() {
-  var aba=garantirCatalogo_(),ultima=aba.getLastRow();
+  var aba=garantirCatalogo_();
+  aplicarProgramacoesCatalogoPendentes_(aba);
+  var ultima=aba.getLastRow();
   if(ultima<2)throw new Error('O catálogo ainda não possui produtos cadastrados.');
   var linhas=aba.getRange(2,1,ultima-1,GESTAO.CATALOG_HEADERS.length).getValues(),porId={};
   linhas.forEach(function(linha) {
@@ -583,7 +591,9 @@ function atualizarCatalogoAdmin_(payload) {
   var aba=garantirCatalogo_(),ultima=aba.getLastRow(),ids=aba.getRange(2,1,ultima-1,1).getValues(),linha=-1;
   for(var i=0;i<ids.length;i++)if(String(ids[i][0])===id){linha=i+2;break;}
   if(linha<2)throw new Error('A linha do produto não foi encontrada na aba Catalogo.');
-  aba.getRange(linha,7,1,3).setValues([[preco,payload.active,new Date()]]);
+  var anterior=aba.getRange(linha,7,1,3).getValues()[0],agora=new Date();
+  abaGestao_(GESTAO.SHEETS.CATALOG_HISTORY).appendRow([criarIdUnico_('CAT-'),id,agora,Number(anterior[0]||0),preco,anterior[1]===true,payload.active,limparCampo_(payload.actor,80)||'Painel administrativo']);
+  aba.getRange(linha,7,1,3).setValues([[preco,payload.active,agora]]);
   return {ok:true,item:{id:id,price:preco,active:payload.active},message:'Preço e disponibilidade de '+definicao.nome+' atualizados com sucesso.'};
 }
 
@@ -613,7 +623,10 @@ function configurarAbasGestao_(planilha) {
     [GESTAO.SHEETS.SETTINGS,GESTAO.SETTINGS_HEADERS],
     [GESTAO.SHEETS.SHIPPING,GESTAO.SHIPPING_HEADERS],
     [GESTAO.SHEETS.PRODUCTS,GESTAO.PRODUCT_HEADERS],
-    [GESTAO.SHEETS.CATALOG,GESTAO.CATALOG_HEADERS]
+    [GESTAO.SHEETS.CATALOG,GESTAO.CATALOG_HEADERS],
+    [GESTAO.SHEETS.USERS,GESTAO.USER_HEADERS],
+    [GESTAO.SHEETS.CATALOG_HISTORY,GESTAO.CATALOG_HISTORY_HEADERS],
+    [GESTAO.SHEETS.CATALOG_SCHEDULE,GESTAO.CATALOG_SCHEDULE_HEADERS]
   ];
   definicoes.forEach(function(item) {
     var aba = planilha.getSheetByName(item[0]) || planilha.insertSheet(item[0]);
@@ -714,13 +727,16 @@ function doGet(e) {
       limitarConsultaFretePrimeiroPedido_(telefone);
       return resposta_(callback,{ok:true,eligible:!telefoneTemPedidoRegistrado_(telefone)});
     }
-    if (action === 'adminChallenge') return criarDesafioAdmin_(callback);
+    if (action === 'adminChallenge') return criarDesafioAdmin_(callback,params);
     if (action === 'adminLogin') return autenticarAdmin_(params);
     if (action === 'adminData') {
-      if (!validarSessaoAdmin_(params.token)) {
-        return resposta_(callback,{ok:false,code:'SESSION_INVALID',message:'Sessão inválida ou expirada.'});
-      }
-      return resposta_(callback,obterDadosPainelAdmin_());
+      var sessaoData=obterSessaoAdmin_(params.token);
+      if (!sessaoData) return resposta_(callback,{ok:false,code:'SESSION_INVALID',message:'Sessão inválida ou expirada.'});
+      return resposta_(callback,obterDadosPainelAdmin_(sessaoData));
+    }
+    if (action === 'adminReport') {
+      var sessaoRelatorio=exigirPermissaoAdmin_(params.token,'reports');
+      return resposta_(callback,obterRelatorioAdmin_(params,sessaoRelatorio));
     }
     if (action === 'adminOperation') {
       var opId = String(params.operationId || '');
@@ -759,6 +775,7 @@ function obterSaudeApi_() {
     try {
       var planilha = SpreadsheetApp.openById(spreadsheetId);
       spreadsheetAccessible = true;
+      configurarAbasGestao_(planilha);
       garantirCatalogo_(planilha);
       missingSheets = requiredSheets.filter(function(name) {
         return !planilha.getSheetByName(name);
@@ -802,39 +819,68 @@ function doPost(e) {
   if (action === 'adminMarkNotification') return executarOperacaoAdmin_(params,'notification');
   if (action === 'adminChangePassword') return executarOperacaoAdmin_(params,'password');
   if (action === 'adminSaveCatalog') return executarOperacaoAdmin_(params,'catalog');
+  if (action === 'adminCreateStaff') return executarOperacaoAdmin_(params,'createStaff');
+  if (action === 'adminToggleStaff') return executarOperacaoAdmin_(params,'toggleStaff');
+  if (action === 'adminBulkUpdate') return executarOperacaoAdmin_(params,'bulkStatus');
+  if (action === 'adminCreateOrder') return executarOperacaoAdmin_(params,'manualOrder');
+  if (action === 'adminScheduleCatalog') return executarOperacaoAdmin_(params,'scheduleCatalog');
   return doPostAvaliacoes_(e);
 }
 
-function criarDesafioAdmin_(callback) {
-  var secret = PropertiesService.getScriptProperties().getProperty(GESTAO.ADMIN_SECRET_PROPERTY);
-  if (!secret) {
-    return resposta_(callback,{
-      ok:false,code:'ADMIN_NOT_CONFIGURED',
-      message:'A senha administrativa ainda não foi configurada neste projeto do Apps Script.'
-    });
-  }
-  var nonce = Utilities.getUuid().replace(/-/g,'') + Utilities.getUuid().replace(/-/g,'');
-  CacheService.getScriptCache().put('temp-admin-nonce:'+nonce,'1',120);
-  return resposta_(callback,{ok:true,nonce:nonce,apiVersion:TEMPERO_API_VERSION});
+function criarDesafioAdmin_(callback,params) {
+  var username=limparCampo_(params&&params.username,40).toLowerCase();
+  var secret=PropertiesService.getScriptProperties().getProperty(GESTAO.ADMIN_SECRET_PROPERTY);
+  if(!secret) return resposta_(callback,{ok:false,code:'ADMIN_NOT_CONFIGURED',message:'A senha administrativa ainda não foi configurada neste projeto do Apps Script.'});
+  var nonce=Utilities.getUuid().replace(/-/g,'')+Utilities.getUuid().replace(/-/g,'');
+  var dados={mode:username?'staff':'master',username:username};
+  CacheService.getScriptCache().put('temp-admin-nonce:'+nonce,JSON.stringify(dados),120);
+  return resposta_(callback,{ok:true,nonce:nonce,loginMode:dados.mode,apiVersion:TEMPERO_API_VERSION});
 }
-
 function autenticarAdmin_(params) {
-  var nonce = String(params.nonce || '');
-  var proof = String(params.proof || '');
-  var cache = CacheService.getScriptCache();
-  var challengeKey = 'temp-admin-nonce:'+nonce;
-  if (!/^[A-Fa-f0-9]{64}$/.test(nonce) || cache.get(challengeKey) !== '1') {
-    return resposta_(params.callback,{ok:false,code:'CHALLENGE_EXPIRED',message:'Desafio de autenticação expirado. Tente novamente.'});
-  }
+  var nonce=String(params.nonce||''),proof=String(params.proof||''),username=limparCampo_(params.username,40).toLowerCase();
+  var cache=CacheService.getScriptCache(),challengeKey='temp-admin-nonce:'+nonce;
+  var raw=cache.get(challengeKey);
+  if(!/^[A-Fa-f0-9]{64}$/.test(nonce)||!raw) return resposta_(params.callback,{ok:false,code:'CHALLENGE_EXPIRED',message:'Desafio de autenticação expirado. Tente novamente.'});
   cache.remove(challengeKey);
-  var secret = PropertiesService.getScriptProperties().getProperty(GESTAO.ADMIN_SECRET_PROPERTY);
-  if (!secret) return resposta_(params.callback,{ok:false,code:'ADMIN_NOT_CONFIGURED',message:'A senha do painel ainda não foi configurada no Apps Script.'});
-  var esperado = Utilities.base64Encode(Utilities.computeHmacSha256Signature(nonce,secret));
-  if (!compararSeguro_(esperado,proof)) return resposta_(params.callback,{ok:false,code:'INVALID_CREDENTIALS',message:'Senha incorreta.'});
-  var token = Utilities.getUuid().replace(/-/g,'') + Utilities.getUuid().replace(/-/g,'');
-  var versaoSessao = String(PropertiesService.getScriptProperties().getProperty(GESTAO.ADMIN_SESSION_VERSION_PROPERTY) || '1');
-  cache.put('temp-admin-session:'+token,versaoSessao,21600);
-  return resposta_(params.callback,{ok:true,token:token,expiresIn:21600});
+  var desafio;try{desafio=JSON.parse(raw);}catch(e){desafio={mode:'master',username:''};}
+  if(String(desafio.username||'')!==username) return resposta_(params.callback,{ok:false,code:'INVALID_CREDENTIALS',message:'Usuário ou chave de acesso incorretos.'});
+  var versaoSessao=String(PropertiesService.getScriptProperties().getProperty(GESTAO.ADMIN_SESSION_VERSION_PROPERTY)||'1');
+  var sessao;
+  if(desafio.mode==='staff') {
+    var usuario=buscarUsuarioEquipe_(username);
+    if(!usuario||usuario.ativo!==true) return resposta_(params.callback,{ok:false,code:'INVALID_CREDENTIALS',message:'Usuário ou chave de acesso incorretos.'});
+    var esperadoEquipe=Utilities.base64Encode(Utilities.computeHmacSha256Signature(nonce,usuario.hash));
+    if(!compararSeguro_(esperadoEquipe,proof)) return resposta_(params.callback,{ok:false,code:'INVALID_CREDENTIALS',message:'Usuário ou chave de acesso incorretos.'});
+    sessao={version:versaoSessao,role:usuario.perfil,userId:usuario.id,name:usuario.nome,username:usuario.usuario};
+    var aba=abaGestao_(GESTAO.SHEETS.USERS);
+    aba.getRange(usuario.row,8).setValue(new Date());
+  } else {
+    var secret=PropertiesService.getScriptProperties().getProperty(GESTAO.ADMIN_SECRET_PROPERTY);
+    if(!secret) return resposta_(params.callback,{ok:false,code:'ADMIN_NOT_CONFIGURED',message:'A senha do painel ainda não foi configurada no Apps Script.'});
+    var esperado=Utilities.base64Encode(Utilities.computeHmacSha256Signature(nonce,secret));
+    if(!compararSeguro_(esperado,proof)) return resposta_(params.callback,{ok:false,code:'INVALID_CREDENTIALS',message:'Senha incorreta.'});
+    sessao={version:versaoSessao,role:'admin',userId:'master',name:'Administrador',username:'admin'};
+  }
+  var token=Utilities.getUuid().replace(/-/g,'')+Utilities.getUuid().replace(/-/g,'');
+  cache.put('temp-admin-session:'+token,JSON.stringify(sessao),21600);
+  return resposta_(params.callback,{ok:true,token:token,expiresIn:21600,role:sessao.role,name:sessao.name});
+}
+function hashChaveEquipe_(chave) {
+  var bytes=Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,String(chave),Utilities.Charset.UTF_8);
+  return bytes.map(function(b){return ('0'+((b+256)%256).toString(16)).slice(-2);}).join('');
+}
+function buscarUsuarioEquipe_(username) {
+  var aba=abaGestao_(GESTAO.SHEETS.USERS),ultima=aba.getLastRow();
+  if(ultima<2)return null;
+  var linhas=aba.getRange(2,1,ultima-1,GESTAO.USER_HEADERS.length).getValues();
+  var alvo=String(username||'').toLowerCase();
+  for(var i=0;i<linhas.length;i++) {
+    if(String(linhas[i][2]||'').toLowerCase()===alvo) return {
+      id:String(linhas[i][0]),nome:String(linhas[i][1]),usuario:String(linhas[i][2]),
+      hash:String(linhas[i][3]),perfil:String(linhas[i][4]),ativo:linhas[i][5]===true,row:i+2
+    };
+  }
+  return null;
 }
 
 function compararSeguro_(a,b) {
@@ -844,10 +890,32 @@ function compararSeguro_(a,b) {
   return diferenca===0;
 }
 
-function validarSessaoAdmin_(token) {
-  if (!/^[A-Fa-f0-9]{64}$/.test(String(token || ''))) return false;
-  var versaoAtual = String(PropertiesService.getScriptProperties().getProperty(GESTAO.ADMIN_SESSION_VERSION_PROPERTY) || '1');
-  return CacheService.getScriptCache().get('temp-admin-session:'+String(token)) === versaoAtual;
+function obterSessaoAdmin_(token) {
+  if(!/^[A-Fa-f0-9]{64}$/.test(String(token||'')))return null;
+  var salvo=CacheService.getScriptCache().get('temp-admin-session:'+String(token));
+  var versaoAtual=String(PropertiesService.getScriptProperties().getProperty(GESTAO.ADMIN_SESSION_VERSION_PROPERTY)||'1');
+  if(salvo===versaoAtual)return {version:versaoAtual,role:'admin',userId:'master',name:'Administrador',username:'admin'};
+  if(!salvo)return null;
+  try{var sessao=JSON.parse(salvo);return sessao&&String(sessao.version)===versaoAtual?sessao:null;}catch(e){return null;}
+}
+function validarSessaoAdmin_(token) {return Boolean(obterSessaoAdmin_(token));}
+function permissaoAdmin_(sessao,capacidade) {
+  if(!sessao)return false;
+  if(sessao.role==='admin')return true;
+  var regras={
+    gerente:['dashboard','orders','attendance','kanban','production','reports','catalog','history','print','bulk','manualOrder','schedule','notifications'],
+    atendimento:['dashboard','orders','attendance','kanban','history','manualOrder','notifications'],
+    cozinha:['dashboard','kanban','production','history','kitchenStatus'],
+    entrega:['dashboard','orders','kanban','history','deliveryStatus'],
+    cardapio:['dashboard','catalog','schedule','reports']
+  };
+  return (regras[sessao.role]||[]).indexOf(capacidade)>=0;
+}
+function exigirPermissaoAdmin_(token,capacidade) {
+  var sessao=obterSessaoAdmin_(token);
+  if(!sessao)throw new Error('Sessão inválida ou expirada.');
+  if(!permissaoAdmin_(sessao,capacidade))throw new Error('Seu perfil não tem permissão para esta funcionalidade.');
+  return sessao;
 }
 
 function criarIdUnico_(prefixo) {
