@@ -399,7 +399,7 @@ test('avulsas: novo pedido reinicia e persiste preferência mesmo após escolha 
 
 test('painel administrativo: arquivos, autenticação e sessão não expõem segredo no frontend',()=>{
  const adminHtml=read('admin.html');
- assert.match(adminHtml,/js\/admin\.js\?v=20261211-4/);
+ assert.match(adminHtml,/js\/admin\.js\?v=20261211-5/);
  assert.match(adminHtml,/css\/admin\.css\?v=20261125-1/);
  const html=read('admin.html'),css=read('css/admin.css'),js=read('js/admin.js'),backend=read('integrations/google-apps-script/Code.gs');
  assert.ok(exists('admin.html')&&exists('css/admin.css')&&exists('js/admin.js'));
@@ -417,7 +417,7 @@ test('painel administrativo: arquivos, autenticação e sessão não expõem seg
  assert.match(backend,/apiVersion:TEMPERO_API_VERSION/);
  assert.match(js,/não reconhece a autenticação administrativa/);
  assert.match(css,/\.top-actions\[hidden\]/);
- assert.match(js,/adminLogin/);
+ assert.match(js,/adminLogin/);\n assert.match(js,/localStorage\.setItem\('tempero_admin_token'/);\n assert.match(js,/localStorage\.getItem\('tempero_admin_token'/);
  assert.match(js,/crypto\.subtle/);
  assert.match(js,/adminUpdateStatus/);
  assert.match(js,/adminChangePassword/);
@@ -705,7 +705,7 @@ test('painel administrativo: códigos JavaScript e Apps Script são sintaticamen
 
 test('painel administrativo: navegação resiliente e identidade visual responsiva',()=>{
  const extra=read('js/admin-advanced.js'),html=read('admin.html'),css=read('css/admin-redesign.css');
- assert.match(extra,/const roleDefaults=\{/);
+ assert.match(extra,/localStorage\.getItem\('tempero_admin_token'/);\n assert.match(extra,/const roleDefaults=\{/);
  assert.match(extra,/function canAccess\(capability\)/);
  assert.match(extra,/const isPrimaryAdmin=\['admin','administrador'/);
  assert.match(extra,/normalize\('NFD'\)/);
@@ -715,8 +715,8 @@ test('painel administrativo: navegação resiliente e identidade visual responsi
  assert.match(extra,/admin-access-warning/);
  assert.match(extra,/tab\.hidden=false/);
  assert.ok(exists('admin/index.html'));
- assert.match(html,/css\/admin-redesign\.css\?v=20261211-4/);
- assert.match(html,/js\/admin-advanced\.js\?v=20261211-7/);
+ assert.match(html,/css\/admin-redesign\.css\?v=20261211-5/);
+ assert.match(html,/js\/admin-advanced\.js\?v=20261211-8/);
  assert.match(css,/@keyframes ti-rise/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
 });
@@ -737,11 +737,11 @@ test('painel administrativo: workspace completo com navegação lateral e atalho
 });
 test('painel administrativo: abertura animada usa a logo oficial e respeita movimento reduzido',()=>{
  const html=read('admin.html'),js=read('js/admin-splash.js'),css=read('css/admin-redesign.css');
- assert.match(html,/id="admin-splash"/);
+ assert.match(html,/id="admin-splash"/);\n assert.match(js,/function concluirBoasVindas\(data\)/);\n assert.match(js,/Bem-vindo, '\+firstName/);\n assert.match(css,/\.admin-login-loading\.is-visible/);
  assert.match(html,/assets\/images\/marca\/LOGO\.PNG/);
- assert.match(html,/js\/admin-splash\.js\?v=20261211-1/);
- assert.match(html,/css\/admin-redesign\.css\?v=20261211-4/);
- assert.match(js,/tempero_admin_splash_seen/);
+ assert.match(html,/js\/admin-splash\.js\?v=20261211-2/);
+ assert.match(html,/css\/admin-redesign\.css\?v=20261211-5/);
+ assert.match(js,/const logo = splash\.querySelector\('img'\)/);\n assert.doesNotMatch(js,/tempero_admin_splash_seen/);
  assert.match(js,/prefers-reduced-motion/);
  assert.match(js,/is-leaving/);
  assert.match(css,/\.admin-splash-logo-wrap/);
@@ -757,7 +757,7 @@ test('painel administrativo: cadastro e redefinição de senha usam código temp
  assert.match(html,/id="setup-password-modal"/);
  assert.match(html,/id="setup-admin-code"/);
  assert.match(html,/gerarCodigoConfiguracaoSenhaPainel/);
- assert.match(html,/js\/admin\.js\?v=20261211-4/);
+ assert.match(html,/js\/admin\.js\?v=20261211-5/);
  assert.match(js,/function abrirConfigurarSenha\(\)/);
  assert.match(js,/async function salvarSenhaInicial\(event\)/);
  assert.match(js,/action:'adminSetupPassword'/);
