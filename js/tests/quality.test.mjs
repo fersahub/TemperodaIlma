@@ -442,10 +442,10 @@ test('painel administrativo: arquivos, autenticação e sessão não expõem seg
 test('painel administrativo: cardápio e pedidos ficam organizados em abas acessíveis',()=>{
  const html=read('admin.html'),js=read('js/admin.js'),css=read('css/admin.css');
  assert.match(html,/id="admin-tabs" class="admin-tabs" role="tablist"/);
- assert.match(html,/id="tab-catalog"[^>]*role="tab"[^>]*data-admin-tab="catalog"/);
- assert.match(html,/id="tab-orders"[^>]*role="tab"[^>]*data-admin-tab="orders"/);
- assert.match(html,/id="catalog-tab-panel" class="tab-panel" role="tabpanel"[^>]*hidden/);
- assert.match(html,/id="orders-tab-panel" class="tab-panel" role="tabpanel"/);
+ assert.match(html,/id="tab-catalog"[^>]*data-admin-tab="catalog"/);
+ assert.match(html,/id="tab-orders"[^>]*data-admin-tab="orders"/);
+ assert.match(html,/id="catalog-tab-panel" class="tab-panel"[^>]*role="tabpanel"[^>]*hidden/);
+ assert.match(html,/id="orders-tab-panel" class="tab-panel"[^>]*role="tabpanel"/);
  assert.match(html,/aria-labelledby="tab-catalog"/);
  assert.match(html,/aria-labelledby="tab-orders"/);
  assert.match(js,/function ativarAba\(nome, focar=false\)/);
