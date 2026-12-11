@@ -1301,7 +1301,7 @@ function obterDadosPainelAdmin_(sessao) {
   permissions.overview=permissions.dashboard===true;
   if(sessao.role==='cozinha') {
     orders=orders.filter(function(o){return ['Pedido confirmado','Em preparação','Pronto para entrega'].indexOf(o.status)>=0;})
-      .map(function(o){return {id:o.id,createdAt:o.createdAt,status:o.status,items:o.items,observations:o.observations,history:o.history};});
+      .map(function(o){return {id:o.id,createdAt:o.createdAt,status:o.status,items:o.items.map(function(item){return {kind:item.kind,name:item.name,flavorSummary:item.flavorSummary,size:item.size,quantity:item.quantity,obs:item.obs};}),observations:o.observations,history:o.history};});
   } else if(sessao.role==='entrega') {
     orders=orders.filter(function(o){return ['Pronto para entrega','Saiu para entrega'].indexOf(o.status)>=0;})
       .map(function(o){return {id:o.id,createdAt:o.createdAt,status:o.status,name:o.name,phone:o.phone,cep:o.cep,street:o.street,number:o.number,complement:o.complement,neighborhood:o.neighborhood,city:o.city,deliveryDate:o.deliveryDate,observations:o.observations,payment:o.payment,changeFor:o.changeFor,subtotal:o.subtotal,shipping:o.shipping,total:o.total,items:o.items,history:o.history};});
@@ -1489,6 +1489,27 @@ function criarPedidoManualAdmin_(payload,sessao) {
   registrarOuAtualizarCliente_(pedido,agora);
   abaGestao_(GESTAO.SHEETS.HISTORY).appendRow([criarIdUnico_('HIS-'),pedido.orderId,agora,'',status,'Pedido cadastrado manualmente pelo painel',limparCampo_(sessao&&sessao.name,80)||'Painel administrativo']);
   return {ok:true,orderId:pedido.orderId,message:'Pedido manual registrado e incluído na fila de confirmação.'};
+}
+
+
+function aplicarProgramacoesCatalogoAutomaticas_() {
+  var lock=LockService.getScriptLock();
+  if(!lock.tryLock(10000))return 'Outra operação administrativa está em andamento.';
+  try {
+    var aba=garantirCatalogo_();
+    aplicarProgramacoesCatalogoPendentes_(aba);
+    return 'Programações de disponibilidade verificadas.';
+  } finally {
+    if(lock.hasLock())lock.releaseLock();
+  }
+}
+function configurarGatilhoProgramacaoCatalogo() {
+  var handler='aplicarProgramacoesCatalogoAutomaticas_';
+  ScriptApp.getProjectTriggers().forEach(function(trigger) {
+    if(trigger.getHandlerFunction()===handler)ScriptApp.deleteTrigger(trigger);
+  });
+  ScriptApp.newTrigger(handler).timeBased().everyMinutes(5).create();
+  return 'Gatilho configurado. O Apps Script verificará as programações a cada 5 minutos.';
 }
 
 function formatarDataPainel_(valor) {
