@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tempero-v29-retry-nao-bloqueia-prepedido';
+const CACHE_NAME = 'tempero-v30-layout-grade-lista';
 const CACHE_PREFIX = 'tempero-';
 const CORE_ASSETS = [
   './index.html',
