@@ -11,7 +11,7 @@ function data(p){const window={TEMPERO_DADOS:{}};runInNewContext(read(p),{window
 
 test('Apps Script expõe a versão atualizada para o benefício de primeiro pedido',()=>{
  const backend=read('integrations/google-apps-script/Code.gs');
- assert.match(backend,/TEMPERO_API_VERSION = '2026.12.11.3'/);
+ assert.match(backend,/TEMPERO_API_VERSION = '2026.12.11.4'/);
 });
 test('combos: IDs, preços, quantidades e imagens',()=>{
  const xs=data('js/data/combos.js').combos;assert.ok(xs.length>0);assert.equal(new Set(xs.map(x=>x.id)).size,xs.length);
@@ -399,7 +399,7 @@ test('avulsas: novo pedido reinicia e persiste preferência mesmo após escolha 
 
 test('painel administrativo: arquivos, autenticação e sessão não expõem segredo no frontend',()=>{
  const adminHtml=read('admin.html');
- assert.match(adminHtml,/js\/admin\.js\?v=20261211-3/);
+ assert.match(adminHtml,/js\/admin\.js\?v=20261211-4/);
  assert.match(adminHtml,/css\/admin\.css\?v=20261125-1/);
  const html=read('admin.html'),css=read('css/admin.css'),js=read('js/admin.js'),backend=read('integrations/google-apps-script/Code.gs');
  assert.ok(exists('admin.html')&&exists('css/admin.css')&&exists('js/admin.js'));
@@ -674,6 +674,28 @@ test('painel administrativo completo: novas telas e recursos possuem arquivos e 
  assert.match(backend,/CATALOG_HISTORY_HEADERS/);
  assert.match(backend,/USER_HEADERS/);
 });
+test('contas da equipe: entrada própria, alteração de chave e redefinição pelo administrador',()=>{
+ const html=read('admin.html'),js=read('js/admin.js'),extra=read('js/admin-advanced.js'),backend=read('integrations/google-apps-script/Code.gs');
+ assert.match(html,/id="staff-change-key"/);
+ assert.match(html,/id="staff-key-modal"/);
+ assert.match(html,/id="staff-key-form"/);
+ assert.match(html,/informe o usuário individual e a chave recebida/i);
+ assert.match(js,/adminChangeStaffKey/);
+ assert.match(js,/currentKey:atual,newKey:nova/);
+ assert.match(js,/Chave individual atualizada/);
+ assert.match(extra,/adminResetStaffKey/);
+ assert.match(extra,/data-reset-user/);
+ assert.match(extra,/mostrarChaveEquipe/);
+ assert.match(backend,/if\(!username\)\s*\{/);
+ assert.match(backend,/staffSessionVersion:obterVersaoSessaoEquipe_\(usuario\.id\)/);
+ assert.match(backend,/function invalidarSessoesEquipe_\(userId\)/);
+ assert.match(backend,/function redefinirChaveEquipeAdmin_\(payload,sessao\)/);
+ assert.match(backend,/function alterarChavePropriaEquipe_\(payload,sessao\)/);
+ assert.match(backend,/action === 'adminChangeStaffKey'/);
+ assert.match(backend,/action === 'adminResetStaffKey'/);
+ assert.match(backend,/resultado\.staffKeyChanged === true/);
+ assert.match(backend,/invalidarSessoesEquipe_\(id\)/);
+});
 test('painel administrativo: códigos JavaScript e Apps Script são sintaticamente válidos',()=>{
  for(const file of ['js/admin.js','js/admin-advanced.js','integrations/google-apps-script/Code.gs']){
   assert.doesNotThrow(()=>new Script(read(file)),file);
@@ -693,7 +715,7 @@ test('painel administrativo: navegação resiliente e identidade visual responsi
  assert.match(extra,/tab\.hidden=false/);
  assert.ok(exists('admin/index.html'));
  assert.match(html,/css\/admin-redesign\.css\?v=20261211-4/);
- assert.match(html,/js\/admin-advanced\.js\?v=20261211-5/);
+ assert.match(html,/js\/admin-advanced\.js\?v=20261211-6/);
  assert.match(css,/@keyframes ti-rise/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
 });
@@ -732,12 +754,12 @@ test('painel administrativo: cadastro e redefinição de senha usam código temp
  assert.match(html,/id="setup-password-modal"/);
  assert.match(html,/id="setup-admin-code"/);
  assert.match(html,/gerarCodigoConfiguracaoSenhaPainel/);
- assert.match(html,/js\/admin\.js\?v=20261211-3/);
+ assert.match(html,/js\/admin\.js\?v=20261211-4/);
  assert.match(js,/function abrirConfigurarSenha\(\)/);
  assert.match(js,/async function salvarSenhaInicial\(event\)/);
  assert.match(js,/action:'adminSetupPassword'/);
  assert.match(js,/jsonp\('adminOperation',\{operationId\}\)/);
- assert.match(js,/2026\.12\.11\.3/);
+ assert.match(js,/2026\.12\.11\.4/);
  assert.match(backend,/function gerarCodigoConfiguracaoSenhaPainel\(\)/);
  assert.match(backend,/Date\.now\(\)\+10\*60\*1000/);
  assert.match(backend,/hashChaveEquipe_\(codigo\)/);
