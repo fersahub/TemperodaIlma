@@ -318,16 +318,16 @@
         '<section class="detail-box"><h3>Cliente</h3><p><strong>'+escapar(o.name)+'</strong></p><p>'+escapar(o.phone)+'</p>'+
           '<p>'+ (o.notificationsOptIn?'Autorizou atualizações pelo WhatsApp':'Não autorizou notificações')+'</p></section>'+
         '<section class="detail-box"><h3>Entrega</h3><p>'+escapar(address)+'</p><p>CEP: '+escapar(o.cep||'—')+'</p><p>Data prevista: '+escapar(o.deliveryDate||'A confirmar')+'</p></section>'+
-        '<section class="detail-box"><h3>Pagamento</h3><p>'+escapar(o.payment)+'</p><p>Troco: '+escapar(o.changeFor||'Não informado')+'</p></section>'+
-        '<section class="detail-box"><h3>Resumo</h3><p>Subtotal: '+moeda(o.subtotal)+'</p><p>Frete: '+moeda(o.shipping)+'</p><p><strong>Total: '+moeda(o.total)+'</strong></p></section>'+
+        (Object.prototype.hasOwnProperty.call(o,'payment')?'<section class="detail-box"><h3>Pagamento</h3><p>'+escapar(o.payment)+'</p><p>Troco: '+escapar(o.changeFor||'Não informado')+'</p></section>':'')+
+        (Object.prototype.hasOwnProperty.call(o,'total')?'<section class="detail-box"><h3>Resumo</h3><p>Subtotal: '+moeda(o.subtotal)+'</p><p>Frete: '+moeda(o.shipping)+'</p><p><strong>Total: '+moeda(o.total)+'</strong></p></section>':'')+
         '<section class="detail-box full"><h3>Itens do pedido</h3>'+items+'<div class="detail-total">Total: '+moeda(o.total)+'</div></section>'+
         '<section class="detail-box full"><h3>Observações do cliente</h3><p>'+escapar(o.observations||'Nenhuma observação.')+'</p></section>'+
       '</div>'+
-      '<div class="detail-actions"><button class="button button-ghost" type="button" onclick="AdminPainel.imprimirPedido()">Imprimir pedido</button></div>'+
+      ((panelData&&panelData.permissions&&panelData.permissions.print)?'<div class="detail-actions"><button class="button button-ghost" type="button" onclick="AdminPainel.imprimirPedido()">Imprimir pedido</button></div>':'')+
       '<section class="detail-box full history-box"><h3>Histórico do pedido</h3><div class="history-timeline">'+
         ((o.history||[]).map(function(h){return '<article class="history-entry"><strong>'+escapar(h.newStatus||'Registro')+'</strong><small>'+escapar(h.createdAt||'')+' · '+escapar(h.responsible||'Sistema')+'</small>'+(h.note?'<p>'+escapar(h.note)+'</p>':'')+'</article>';}).join('')||'<p>Sem alterações registradas.</p>')+
       '</div></section>'+
-      '<form class="status-form" id="status-form">
+      '<form class="status-form" id="status-form">'+
         '<strong>Atualizar andamento</strong>'+
         '<label for="new-status">Novo status</label><select id="new-status">'+statusOptions+'</select>'+
         '<label for="internal-note">Observação interna (opcional)</label><textarea id="internal-note" maxlength="300" placeholder="Anotação para o histórico interno"></textarea>'+
