@@ -70,7 +70,7 @@
         }
         throw new Error(detail || 'O Apps Script não confirmou a disponibilidade do serviço.');
       }
-      const versaoEsperada=health.service==='Tempero da Ilma API independente'?'2026.11.26.1':'2026.12.11.1';
+      const versaoEsperada=health.service==='Tempero da Ilma API independente'?'2026.11.26.1':'2026.12.11.2';
       if(health.apiVersion!==versaoEsperada) {
         throw new Error('A API respondeu com uma versão diferente da esperada ('+String(health.apiVersion||'sem versão')+'). Confira a publicação e a URL configurada no site.');
       }
@@ -415,6 +415,44 @@
       toast('WhatsApp aberto; não foi possível atualizar o histórico da notificação.');
     }
   }
+  function abrirConfigurarSenha() {
+    $('setup-password-message').textContent='';
+    $('setup-password-form').reset();
+    $('setup-password-modal').hidden=false;
+    $('setup-admin-code').focus();
+  }
+  function fecharConfigurarSenha() { $('setup-password-modal').hidden=true; }
+  async function salvarSenhaInicial(event) {
+    event.preventDefault();
+    const codigo=$('setup-admin-code').value.trim();
+    const senha=$('setup-new-password').value;
+    const confirmacao=$('setup-confirm-password').value;
+    const message=$('setup-password-message'),button=$('setup-password-save');
+    message.textContent='';
+    if(!/^[A-Fa-f0-9]{64}$/.test(codigo)){message.textContent='Informe o código temporário de 64 caracteres gerado no Apps Script.';return;}
+    if(senha.length<8 || senha.length>128 || !/[A-Za-z]/.test(senha) || !/[0-9]/.test(senha)){message.textContent='Use de 8 a 128 caracteres, incluindo pelo menos uma letra e um número.';return;}
+    if(senha!==confirmacao){message.textContent='As senhas não coincidem.';return;}
+    if(!API){message.textContent='O endereço da API não está configurado.';return;}
+    button.disabled=true;button.textContent='Cadastrando…';
+    try {
+      const operationId=crypto.randomUUID();
+      const body=new URLSearchParams({action:'adminSetupPassword',operationId,payload:JSON.stringify({setupCode:codigo,newPassword:senha})});
+      await fetch(API,{method:'POST',mode:'no-cors',body});
+      let result=null;
+      for(let tentativa=0;tentativa<10;tentativa++){
+        await new Promise(resolve=>setTimeout(resolve,700));
+        result=await jsonp('adminOperation',{operationId});
+        if(result&&!result.pending)break;
+      }
+      if(!result||result.pending)throw new Error('Não foi possível confirmar o cadastro. Verifique a conexão e tente consultar novamente.');
+      if(!result.ok)throw new Error(result.message||'Não foi possível cadastrar a senha.');
+      $('setup-password-form').reset();fecharConfigurarSenha();
+      $('login-message').textContent=result.message||'Senha cadastrada. Entre com a nova senha.';
+      mostrarEstadoConexao('Senha administrativa cadastrada. Entre com a nova senha.','ok');
+    } catch(error) {
+      message.textContent=error.message||'Não foi possível cadastrar a senha.';
+    } finally {button.disabled=false;button.textContent='Cadastrar senha';}
+  }
   function abrirAlterarSenha() {
     $('password-message').textContent='';
     $('password-form').reset();
@@ -468,10 +506,12 @@
     $('search-orders').addEventListener('input',renderOrders);
     $('filter-status').addEventListener('change',renderOrders);
     $('password-form').addEventListener('submit',salvarNovaSenha);
+    $('setup-password-open').addEventListener('click',abrirConfigurarSenha);
+    $('setup-password-form').addEventListener('submit',salvarSenhaInicial);
     $('api-test-button').addEventListener('click',testarConexao);
     if(token) await carregarPainel();
     iniciarAtualizacaoAutomatica();
     testarConexao();
   });
-  window.AdminPainel={abrirPedido,fecharPedido,atualizar,sair,copiarMensagem,abrirWhatsApp,abrirAlterarSenha,fecharAlterarSenha,testarConexao,salvarCatalogo,imprimirPedido,ativarAba,getData:()=>panelData,postarAcao,carregarPainel};
+  window.AdminPainel={abrirPedido,fecharPedido,atualizar,sair,copiarMensagem,abrirWhatsApp,abrirConfigurarSenha,fecharConfigurarSenha,abrirAlterarSenha,fecharAlterarSenha,testarConexao,salvarCatalogo,imprimirPedido,ativarAba,getData:()=>panelData,postarAcao,carregarPainel};
 })();
