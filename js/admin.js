@@ -453,7 +453,7 @@
     refreshIntervalId=window.setInterval(()=>{
       if(!token || $('dashboard-view').hidden) return;
       // Não substituir o conteúdo de um pedido ou formulário enquanto estiver em uso.
-      if(!$('order-modal').hidden || !$('password-modal').hidden) return;
+      if(Array.from(document.querySelectorAll('.modal-backdrop')).some(modal=>!modal.hidden)) return;
       carregarPainel({silencioso:true});
     },60000);
   }
