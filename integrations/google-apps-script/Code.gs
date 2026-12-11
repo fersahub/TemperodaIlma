@@ -915,7 +915,7 @@ function permissaoAdmin_(sessao,capacidade) {
     atendimento:['dashboard','orders','attendance','kanban','history','manualOrder','notifications'],
     cozinha:['dashboard','kanban','production','history','kitchenStatus'],
     entrega:['dashboard','orders','kanban','history','deliveryStatus'],
-    cardapio:['dashboard','catalog','schedule','reports']
+    cardapio:['dashboard','catalog','schedule']
   };
   return (regras[sessao.role]||[]).indexOf(capacidade)>=0;
 }
@@ -1337,8 +1337,8 @@ function obterDadosPainelAdmin_(sessao) {
     stats:{total:allRows.length,awaiting:statusCounts[STATUS_INICIAL_PEDIDO_]||0,
       inProgress:(statusCounts['Pedido confirmado']||0)+(statusCounts['Em preparação']||0),
       outForDelivery:statusCounts['Saiu para entrega']||0,delivered:statusCounts['Entregue']||0,
-      cancelled:cancelados,validOrders:pedidosValidos,ordersValue:arredondarDinheiro_(valorValido),
-      averageTicket:pedidosValidos?arredondarDinheiro_(valorValido/pedidosValidos):0,today:hojeCount,thisMonth:mesCount},
+      cancelled:cancelados,validOrders:pedidosValidos,ordersValue:permissaoAdmin_(sessao,'reports')?arredondarDinheiro_(valorValido):null,
+      averageTicket:permissaoAdmin_(sessao,'reports')?(pedidosValidos?arredondarDinheiro_(valorValido/pedidosValidos):0):null,today:hojeCount,thisMonth:mesCount},
     catalog:catalog,products:products,freights:freights,users:users,
     catalogHistory:catalogHistory,schedules:schedules,
     production:{items:permissaoAdmin_(sessao,'production')?producao:[],notes:permissaoAdmin_(sessao,'production')?observacoesProducao:[]},
