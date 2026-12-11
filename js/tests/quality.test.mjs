@@ -600,3 +600,50 @@ test('catálogo público atualiza preços e disponibilidade automaticamente a ca
  assert.match(catalog,/if\(catalogoEmAtualizacao\)return/);
  assert.match(app,/iniciarAtualizacaoAutomaticaCatalogo\(\)/);
 });
+
+
+test('cardápio: grade e lista têm estruturas visuais distintas',()=>{
+ const sandbox={
+  modoExibicaoPratos:'grid',
+  currentFlavorSearch:'',
+  currentFlavorFilter:'Todos',
+  availableFlavors:[{id:'f1',name:'Panqueca',desc:'Frango desfiado com molho caseiro.',tag:'Tradicional',img:'assets/pratos/panqueca.webp',emBreve:false,disponivel:true}],
+  normalizarTexto:value=>String(value||'').toLowerCase(),
+  atualizarContadorFavoritos:()=>{},
+  pratoEstaFavoritado:()=>false,
+  escapeHtml:value=>String(value??''),
+  htmlResumoAvaliacaoSabor:()=>'<span>Sem avaliações</span>',
+  tamanhosDisponiveisAvulsa:()=>[],
+  document:{
+   grid:null,
+   getElementById(){return this.grid;},
+   createElement(){return {className:'',innerHTML:''};}
+  }
+ };
+ runInNewContext(read('js/modules/cardapio.js'),sandbox);
+ const grid={innerHTML:'',className:'',children:[],appendChild(item){this.children.push(item);}};
+ sandbox.document.grid=grid;
+ sandbox.renderFlavorsDisplay();
+ const gradeCard=grid.children[0];
+ assert.match(grid.className,/flavors-display-grid--grid/);
+ assert.match(gradeCard.className,/flavor-card--grid/);
+ assert.match(gradeCard.innerHTML,/flavor-card__media/);
+ assert.match(gradeCard.innerHTML,/flavor-card__image/);
+
+ sandbox.modoExibicaoPratos='lista';
+ grid.innerHTML='';
+ grid.children=[];
+ sandbox.renderFlavorsDisplay();
+ const listaCard=grid.children[0];
+ assert.match(grid.className,/flavors-display-grid--list/);
+ assert.match(listaCard.className,/flavor-card--list/);
+ assert.match(listaCard.innerHTML,/flavor-card__layout/);
+ assert.doesNotMatch(listaCard.innerHTML,/flavor-card__media/);
+});
+
+test('cardápio: os botões de visualização informam corretamente o estado selecionado',()=>{
+ const html=read('index.html'),experience=read('js/modules/experiencia.js');
+ assert.match(html,/id="view-btn-grid"[^>]*aria-pressed="true"/);
+ assert.match(html,/id="view-btn-lista"[^>]*aria-pressed="false"/);
+ assert.match(experience,/btn\.setAttribute\('aria-pressed', String\(selecionado\)\)/);
+});
