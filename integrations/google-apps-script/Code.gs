@@ -362,11 +362,13 @@ function respostaTexto_(dados) {
  * Mantém a aba Avaliacoes existente e cria as novas abas na mesma planilha.
  * ------------------------------------------------------------------ */
 
-var TEMPERO_API_VERSION = '2026.12.11.1';
+var TEMPERO_API_VERSION = '2026.12.11.2';
 
 var GESTAO = {
   ADMIN_SECRET_PROPERTY: 'TEMPERODA_ILMA_ADMIN_SECRET',
   ADMIN_SESSION_VERSION_PROPERTY: 'TEMPERODA_ILMA_ADMIN_SESSION_VERSION',
+  ADMIN_SETUP_CODE_HASH_PROPERTY: 'TEMPERODA_ILMA_ADMIN_SETUP_CODE_HASH',
+  ADMIN_SETUP_CODE_EXPIRES_PROPERTY: 'TEMPERODA_ILMA_ADMIN_SETUP_CODE_EXPIRES',
   SHEETS: {
     ORDERS: 'Pedidos',
     ITEMS: 'ItensPedidos',
@@ -708,6 +710,52 @@ function definirSenhaPainelTempero(senha) {
   return 'Senha administrativa configurada com sucesso.';
 }
 
+/**
+ * Gere um código temporário no editor do Apps Script para cadastrar ou redefinir
+ * a senha principal pelo painel. Só quem tem acesso de editor ao projeto pode gerar o código.
+ * O código aparece no Registro de execução, vale por 10 minutos e só pode ser usado uma vez.
+ */
+function gerarCodigoConfiguracaoSenhaPainel() {
+  var codigo=Utilities.getUuid().replace(/-/g,'')+Utilities.getUuid().replace(/-/g,'');
+  var props=PropertiesService.getScriptProperties();
+  props.setProperty(GESTAO.ADMIN_SETUP_CODE_HASH_PROPERTY,hashChaveEquipe_(codigo));
+  props.setProperty(GESTAO.ADMIN_SETUP_CODE_EXPIRES_PROPERTY,String(Date.now()+10*60*1000));
+  Logger.log('CÓDIGO TEMPORÁRIO PARA CADASTRAR/REDEFINIR A SENHA DO PAINEL (válido por 10 minutos): '+codigo);
+  return 'Código temporário gerado. Copie-o no Registro de execução e informe-o no painel em até 10 minutos.';
+}
+
+function configurarSenhaInicialAdmin_(params) {
+  var operationId=String(params&&params.operationId||''),cache=CacheService.getScriptCache();
+  var cacheKey='temp-admin-op:'+operationId;
+  var resultado;
+  try {
+    if(!/^[A-Fa-f0-9-]{20,50}$/.test(operationId))throw new Error('Identificação da operação inválida.');
+    var payload=JSON.parse(String(params.payload||'{}'));
+    var senha=validarSenhaAdmin_(payload.newPassword);
+    var codigo=String(payload.setupCode||'').trim();
+    if(!/^[A-Fa-f0-9]{64}$/.test(codigo))throw new Error('Informe o código temporário completo gerado no Apps Script.');
+    var lock=LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      var props=PropertiesService.getScriptProperties();
+      var hashSalvo=props.getProperty(GESTAO.ADMIN_SETUP_CODE_HASH_PROPERTY)||'';
+      var expiraEm=Number(props.getProperty(GESTAO.ADMIN_SETUP_CODE_EXPIRES_PROPERTY)||0);
+      if(!hashSalvo||!expiraEm||Date.now()>expiraEm)throw new Error('O código temporário expirou ou já foi utilizado. Gere outro no Apps Script.');
+      if(!compararSeguro_(hashChaveEquipe_(codigo),hashSalvo))throw new Error('Código temporário incorreto. Confira o Registro de execução.');
+      props.deleteProperty(GESTAO.ADMIN_SETUP_CODE_HASH_PROPERTY);
+      props.deleteProperty(GESTAO.ADMIN_SETUP_CODE_EXPIRES_PROPERTY);
+      definirSenhaPainelTempero(senha);
+      resultado={ok:true,passwordChanged:true,passwordSetup:true,message:'Senha cadastrada com sucesso. Agora entre no painel com a nova senha.'};
+    } finally {
+      if(lock.hasLock())lock.releaseLock();
+    }
+  } catch(erro) {
+    resultado={ok:false,passwordSetup:true,message:limparCampo_(erro&&erro.message,180)||'Não foi possível cadastrar a senha.'};
+  }
+  try{cache.put(cacheKey,JSON.stringify(resultado),300);}catch(ignorar){}
+  return respostaTexto_(resultado);
+}
+
 function doGet(e) {
   var params = e && e.parameter ? e.parameter : {};
   var action = String(params.action || 'list');
@@ -743,9 +791,9 @@ function doGet(e) {
       var op = /^[A-Fa-f0-9-]{20,50}$/.test(opId)
         ? CacheService.getScriptCache().get('temp-admin-op:'+opId) : null;
       var resultado = op ? JSON.parse(op) : {ok:false,pending:true,message:'Operação ainda não confirmada pelo servidor.'};
-      // A troca de senha revoga imediatamente o token que iniciou a ação.
-      // Nesse único caso, o identificador aleatório da operação permite confirmar o resultado.
-      if (!validarSessaoAdmin_(params.token) && !(resultado && resultado.passwordChanged === true)) {
+      // Cadastro ou troca de senha revoga a sessão ou ocorre antes do primeiro login.
+      // O ID aleatório da operação permite consultar o resultado por apenas cinco minutos.
+      if (!validarSessaoAdmin_(params.token) && !(resultado && (resultado.passwordChanged === true || resultado.passwordSetup === true))) {
         return resposta_(callback,{ok:false,code:'SESSION_INVALID',message:'Sessão inválida ou expirada.'});
       }
       return resposta_(callback,resultado);
@@ -815,6 +863,7 @@ function doPost(e) {
   var params = e && e.parameter ? e.parameter : {};
   var action = String(params.action || '');
   if (action === 'registerOrder') return registrarPedidoPublico_(params);
+  if (action === 'adminSetupPassword') return configurarSenhaInicialAdmin_(params);
   if (action === 'adminUpdateStatus') return executarOperacaoAdmin_(params,'status');
   if (action === 'adminMarkNotification') return executarOperacaoAdmin_(params,'notification');
   if (action === 'adminChangePassword') return executarOperacaoAdmin_(params,'password');
