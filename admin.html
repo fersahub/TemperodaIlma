@@ -7,6 +7,7 @@
   <meta name="theme-color" content="#234b32">
   <title>Painel administrativo | Tempero da Ilma</title>
   <link rel="stylesheet" href="css/admin.css?v=20261125-1">
+  <link rel="stylesheet" href="css/admin-advanced.css?v=20261211-1">
 </head>
 <body>
   <header class="topbar">
@@ -38,7 +39,9 @@
         <div class="login-symbol">TI</div>
         <h2>Acesso administrativo</h2>
         <p>Entre com a senha definida para este painel.</p>
-        <label for="admin-password">Senha do painel</label>
+        <label for="admin-username">Usuário (deixe em branco para administrador principal)</label>
+        <input id="admin-username" type="text" autocomplete="username" maxlength="40" placeholder="Seu usuário de equipe, se houver">
+        <label for="admin-password">Senha ou chave de acesso</label>
         <input id="admin-password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required placeholder="Digite sua senha">
         <button class="button button-primary button-full" type="submit" id="login-button">Entrar no painel</button>
         <p class="form-message" id="login-message" role="alert"></p>
@@ -64,35 +67,53 @@
       </div>
 
       <nav id="admin-tabs" class="admin-tabs" role="tablist" aria-label="Áreas administrativas">
-        <button id="tab-catalog" class="admin-tab" type="button" role="tab" data-admin-tab="catalog" aria-controls="catalog-tab-panel" aria-selected="false" tabindex="-1">
-          <span class="admin-tab-index">01</span>
-          <span class="admin-tab-copy"><strong>Gestão do Cardápio</strong><small>Preços e disponibilidade</small></span>
-          <span class="admin-tab-arrow" aria-hidden="true">→</span>
-        </button>
-        <button id="tab-orders" class="admin-tab" type="button" role="tab" data-admin-tab="orders" aria-controls="orders-tab-panel" aria-selected="true" tabindex="0">
-          <span class="admin-tab-index">02</span>
-          <span class="admin-tab-copy"><strong>Gestão de Pedidos</strong><small>Clientes, andamento e entregas</small></span>
-          <span class="admin-tab-arrow" aria-hidden="true">→</span>
-        </button>
+        <button class="admin-tab" type="button" role="tab" data-admin-tab="overview" aria-controls="overview-tab-panel" aria-selected="true" tabindex="0"><span class="admin-tab-index">01</span><span class="admin-tab-copy"><strong>Visão geral</strong><small>Resumo e alertas</small></span><span class="admin-tab-arrow">→</span></button>
+        <button class="admin-tab" type="button" role="tab" data-admin-tab="orders" aria-controls="orders-tab-panel" aria-selected="false" tabindex="-1"><span class="admin-tab-index">02</span><span class="admin-tab-copy"><strong>Pedidos</strong><small>Lista e ações em lote</small></span><span class="admin-tab-arrow">→</span></button>
+        <button class="admin-tab" type="button" role="tab" data-admin-tab="attendance" aria-controls="attendance-tab-panel" aria-selected="false" tabindex="-1"><span class="admin-tab-index">03</span><span class="admin-tab-copy"><strong>Atendimento</strong><small>Pendências com clientes</small></span><span class="admin-tab-arrow">→</span></button>
+        <button class="admin-tab" type="button" role="tab" data-admin-tab="kanban" aria-controls="kanban-tab-panel" aria-selected="false" tabindex="-1"><span class="admin-tab-index">04</span><span class="admin-tab-copy"><strong>Kanban</strong><small>Fluxo dos pedidos</small></span><span class="admin-tab-arrow">→</span></button>
+        <button class="admin-tab" type="button" role="tab" data-admin-tab="catalog" aria-controls="catalog-tab-panel" aria-selected="false" tabindex="-1"><span class="admin-tab-index">05</span><span class="admin-tab-copy"><strong>Cardápio</strong><small>Preços e disponibilidade</small></span><span class="admin-tab-arrow">→</span></button>
+        <button class="admin-tab" type="button" role="tab" data-admin-tab="production" aria-controls="production-tab-panel" aria-selected="false" tabindex="-1"><span class="admin-tab-index">06</span><span class="admin-tab-copy"><strong>Produção</strong><small>Mapa da cozinha</small></span><span class="admin-tab-arrow">→</span></button>
+        <button class="admin-tab" type="button" role="tab" data-admin-tab="reports" aria-controls="reports-tab-panel" aria-selected="false" tabindex="-1"><span class="admin-tab-index">07</span><span class="admin-tab-copy"><strong>Relatórios</strong><small>Indicadores e exportação</small></span><span class="admin-tab-arrow">→</span></button>
+        <button class="admin-tab" type="button" role="tab" data-admin-tab="team" aria-controls="team-tab-panel" aria-selected="false" tabindex="-1"><span class="admin-tab-index">08</span><span class="admin-tab-copy"><strong>Equipe</strong><small>Usuários e permissões</small></span><span class="admin-tab-arrow">→</span></button>
       </nav>
 
-      <section id="catalog-tab-panel" class="tab-panel" role="tabpanel" aria-labelledby="tab-catalog" hidden>
+      <section id="overview-tab-panel" class="tab-panel" role="tabpanel" data-admin-panel="overview" aria-labelledby="tab-overview">
+        <div class="stats-grid" id="stats-grid">
+          <article class="stat-card"><span>Pedidos registrados</span><strong id="stat-total">—</strong><small>Histórico completo</small></article>
+          <article class="stat-card stat-pending"><span>Aguardando confirmação</span><strong id="stat-awaiting">—</strong><small>Precisam de conferência</small></article>
+          <article class="stat-card stat-progress"><span>Em andamento</span><strong id="stat-progress">—</strong><small>Confirmados ou em preparo</small></article>
+          <article class="stat-card stat-delivery"><span>Saiu para entrega</span><strong id="stat-delivery">—</strong><small>Em rota</small></article>
+        </div>
+        <div class="stats-grid stats-grid-secondary">
+          <article class="stat-card"><span>Pedidos hoje</span><strong id="stat-today">—</strong><small>Data local da loja</small></article>
+          <article class="stat-card"><span>Pedidos neste mês</span><strong id="stat-month">—</strong><small>Inclui cancelamentos</small></article>
+          <article class="stat-card"><span>Valor de pedidos válidos</span><strong id="stat-order-value">—</strong><small>Não representa pagamentos confirmados</small></article>
+          <article class="stat-card"><span>Ticket médio</span><strong id="stat-ticket">—</strong><small>Pedidos não cancelados</small></article>
+        </div>
+        <section class="orders-panel"><div class="panel-heading"><div><h2>Alertas operacionais</h2><p>Itens que merecem atenção no dia.</p></div></div><div id="dashboard-alerts" class="advanced-content"><div class="loading-state">Carregando alertas…</div></div></section>
+      </section>
+
+      <section id="attendance-tab-panel" class="tab-panel" role="tabpanel" data-admin-panel="attendance" aria-labelledby="tab-attendance" hidden>
+        <section class="orders-panel"><div class="panel-heading"><div><h2>Central de atendimento</h2><p>Pedidos que ainda precisam de conferência e contato.</p></div></div><div id="attendance-list" class="advanced-content"></div></section>
+      </section>
+
+      <section id="kanban-tab-panel" class="tab-panel" role="tabpanel" data-admin-panel="kanban" aria-labelledby="tab-kanban" hidden>
+        <section class="orders-panel"><div class="panel-heading"><div><h2>Fluxo dos pedidos</h2><p>Arraste um cartão para outra etapa ou use o seletor no próprio cartão. A mudança fica registrada no histórico.</p></div></div><div id="kanban-board" class="kanban-board advanced-content"></div></section>
+      </section>
+      <section id="catalog-tab-panel" class="tab-panel" data-admin-panel="catalog" role="tabpanel" aria-labelledby="tab-catalog" hidden>
         <section class="orders-panel catalog-panel" aria-labelledby="catalog-heading">
         <div class="panel-heading"><div><h2 id="catalog-heading">Gestão do cardápio</h2><p>Altere preços e disponibilidade dos combos e das marmitas avulsas.</p></div></div>
         <div class="catalog-intro">Cada sabor possui preço e disponibilidade próprios. Nos sabores Tradicionais, o controle é separado para 350g e 500g; na Linha Fit, para 300g. Pedidos já registrados preservam seus valores originais.</div>
-        <div id="catalog-list" class="catalog-list"><div class="loading-state">Carregando catálogo…</div></div>
+        <div id="catalog-list" class="catalog-list">
+        <section class="catalog-extra"><h3>Comparação de preços por sabor</h3><div id="catalog-compare" class="advanced-content"></div></section>
+        <section class="catalog-extra"><h3>Programar disponibilidade</h3><form id="catalog-schedule-form" class="inline-form"><label>Produto<select id="schedule-catalog-id" required></select></label><label>Disponibilidade<select id="schedule-catalog-active"><option value="true">Ativar</option><option value="false">Desativar</option></select></label><label>Efetivar em<input id="schedule-catalog-date" type="datetime-local" required></label><button class="button button-primary" type="submit">Programar alteração</button></form><div id="catalog-schedules" class="schedule-list"></div></section>
+        <section class="catalog-extra"><h3>Histórico de preços e disponibilidade</h3><div id="catalog-history" class="advanced-content"></div></section><div class="loading-state">Carregando catálogo…</div></div>
         <div class="panel-footnote">Os valores são validados novamente pelo servidor antes do registro de cada pedido. Mantenha pelo menos um combo ativo.</div>
       </section>
       </section>
 
-      <section id="orders-tab-panel" class="tab-panel" role="tabpanel" aria-labelledby="tab-orders">
-        <div class="stats-grid" id="stats-grid">
-        <article class="stat-card"><span>Pedidos registrados</span><strong id="stat-total">—</strong><small>Últimos registros</small></article>
-        <article class="stat-card stat-pending"><span>Aguardando confirmação</span><strong id="stat-awaiting">—</strong><small>Precisam de conferência</small></article>
-        <article class="stat-card stat-progress"><span>Em andamento</span><strong id="stat-progress">—</strong><small>Confirmados ou em preparo</small></article>
-        <article class="stat-card stat-delivery"><span>Saiu para entrega</span><strong id="stat-delivery">—</strong><small>Em rota com o cliente</small></article>
-      </div>
-        <section class="orders-panel" aria-labelledby="orders-heading">
+      <section id="orders-tab-panel" class="tab-panel" data-admin-panel="orders" role="tabpanel" aria-labelledby="tab-orders">
+       <section class="orders-panel" aria-labelledby="orders-heading">
         <div class="panel-heading">
           <div><h2 id="orders-heading">Pedidos</h2><p id="orders-caption">Carregando pedidos…</p></div>
           <div class="filters">
@@ -102,12 +123,31 @@
             </select>
           </div>
         </div>
+        <div class="advanced-filters" id="advanced-order-filters">
+          <label>Data inicial<input id="filter-date-from" type="date"></label>
+          <label>Data final<input id="filter-date-to" type="date"></label>
+          <label>Bairro<input id="filter-neighborhood" type="search" placeholder="Todos"></label>
+          <label>Pagamento<select id="filter-payment"><option value="">Todos</option><option>Pix</option><option>Cartão de Débito</option><option>Cartão de Crédito</option><option>Dinheiro</option></select></label>
+          <label>Valor mínimo<input id="filter-min-total" type="number" min="0" step="0.01"></label>
+          <label>Valor máximo<input id="filter-max-total" type="number" min="0" step="0.01"></label>
+        </div>
+        <div class="bulk-toolbar"><label><input id="select-all-orders" type="checkbox"> Selecionar visíveis</label><span id="selected-orders-count">0 selecionados</span><select id="bulk-status"><option value="">Novo status em lote…</option></select><button id="bulk-apply" class="button button-primary" type="button">Aplicar</button><button id="manual-order-open" class="button button-ghost" type="button">Cadastrar pedido manual</button></div>
         <div class="orders-list" id="orders-list">
           <div class="loading-state">Carregando informações da planilha…</div>
         </div>
         <div class="panel-footnote">O painel exibe os 200 pedidos mais recentes. Os registros completos permanecem na planilha.</div>
       </section>
       </section>
+      <section id="production-tab-panel" class="tab-panel" role="tabpanel" data-admin-panel="production" aria-labelledby="tab-production" hidden>
+        <section class="orders-panel"><div class="panel-heading"><div><h2>Mapa de produção</h2><p>Consolidação dos pedidos confirmados, em preparação e prontos para entrega.</p></div><button id="production-print" class="button button-ghost" type="button">Imprimir mapa</button></div><div id="production-list" class="advanced-content"></div><div class="panel-heading"><div><h3>Observações especiais</h3><p>Conferir antes de embalar.</p></div></div><div id="production-notes" class="advanced-content"></div></section>
+      </section>
+      <section id="reports-tab-panel" class="tab-panel" role="tabpanel" data-admin-panel="reports" aria-labelledby="tab-reports" hidden>
+        <section class="orders-panel"><div class="panel-heading"><div><h2>Relatórios gerenciais</h2><p>Período escolhido, com base nos pedidos registrados.</p></div></div><form id="report-form" class="inline-form"><label>Data inicial<input id="report-from" type="date" required></label><label>Data final<input id="report-to" type="date" required></label><button class="button button-primary" type="submit">Gerar relatório</button><button id="report-export" class="button button-ghost" type="button" disabled>Exportar CSV</button></form><div id="report-results" class="advanced-content"><div class="empty-state">Escolha um período para consultar os resultados.</div></div></section>
+      </section>
+      <section id="team-tab-panel" class="tab-panel" role="tabpanel" data-admin-panel="team" aria-labelledby="tab-team" hidden>
+        <section class="orders-panel"><div class="panel-heading"><div><h2>Equipe e permissões</h2><p>Crie acessos individuais. A chave é exibida uma única vez e deve ser entregue em canal seguro.</p></div></div><form id="team-create-form" class="inline-form"><label>Nome<input id="team-name" maxlength="80" required></label><label>Usuário<input id="team-username" maxlength="40" pattern="[a-zA-Z0-9._-]{3,40}" required></label><label>Perfil<select id="team-role"><option value="gerente">Gerente</option><option value="atendimento">Atendimento</option><option value="cozinha">Cozinha</option><option value="entrega">Entregas</option><option value="cardapio">Cardápio</option></select></label><button class="button button-primary" type="submit">Criar acesso</button></form><div id="team-key-result" class="key-result" hidden></div><div id="team-users" class="advanced-content"></div></section>
+      </section>
+      <div id="manual-order-modal" class="modal-backdrop" hidden><section class="password-card manual-order-card"><header class="detail-header"><div><span class="eyebrow">PEDIDO FORA DO SITE</span><h2>Cadastrar pedido manual</h2></div><button class="icon-button" id="manual-order-close" type="button" aria-label="Fechar">×</button></header><form id="manual-order-form" class="password-form"><div class="manual-order-fields"><label>Nome do cliente<input id="manual-name" maxlength="100" required></label><label>Telefone com DDD<input id="manual-phone" inputmode="tel" maxlength="20" required></label><label>CEP<input id="manual-cep" maxlength="9"></label><label>Rua<input id="manual-street" maxlength="150" required></label><label>Número<input id="manual-number" maxlength="30" required></label><label>Complemento<input id="manual-complement" maxlength="100"></label><label>Bairro<select id="manual-neighborhood" required></select></label><label>Pagamento<select id="manual-payment" required><option>Pix</option><option>Cartão de Débito</option><option>Cartão de Crédito</option><option>Dinheiro</option></select></label><label id="manual-change-wrap" hidden>Troco para<input id="manual-change" maxlength="40"></label></div><label>Combo<select id="manual-combo" required></select></label><div id="manual-flavors" class="manual-flavors"></div><label>Observações<textarea id="manual-observations" maxlength="500" rows="3"></textarea></label><label class="check-label"><input id="manual-optin" type="checkbox"> Cliente autorizou atualizações pelo WhatsApp</label><p id="manual-total-preview" class="muted-note">O total será calculado e validado pelo servidor.</p><button class="button button-primary button-full" type="submit">Registrar pedido</button></form></section></div>
       <p class="privacy-note">Dados de clientes são exibidos apenas após autenticação. Não compartilhe o acesso ao painel.</p>
 
     </section>
@@ -138,6 +178,7 @@
   <div class="toast" id="admin-toast" role="status" aria-live="polite"></div>
 
   <script src="js/config/loja.js?v=20261120-2"></script>
-  <script src="js/admin.js?v=20261125-1"></script>
+  <script src="js/admin.js?v=20261211-1"></script>
+  <script src="js/admin-advanced.js?v=20261211-1"></script>
 </body>
 </html>
