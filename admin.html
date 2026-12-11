@@ -45,6 +45,7 @@
         <label for="admin-password">Senha ou chave de acesso</label>
         <input id="admin-password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required placeholder="Digite sua senha">
         <button class="button button-primary button-full" type="submit" id="login-button">Entrar no painel</button>
+        <button class="button button-ghost button-full" type="button" id="setup-password-open">Cadastrar / redefinir senha</button>
         <p class="form-message" id="login-message" role="alert"></p>
         <div class="api-check">
           <div class="api-check-heading">
@@ -164,6 +165,30 @@
     </section>
   </div>
 
+  <div class="modal-backdrop password-backdrop" id="setup-password-modal" hidden>
+    <section class="password-card" role="dialog" aria-modal="true" aria-labelledby="setup-password-title">
+      <header class="detail-header">
+        <div><span class="eyebrow">SEGURANÇA DA CONTA</span><h2 id="setup-password-title">Cadastrar ou redefinir senha</h2></div>
+        <button class="icon-button" type="button" aria-label="Fechar" onclick="AdminPainel.fecharConfigurarSenha()">×</button>
+      </header>
+      <form class="password-form" id="setup-password-form">
+        <p>Para proteger a conta, primeiro gere um código temporário no projeto Apps Script. Ele só pode ser gerado por alguém com acesso de editor e vale por 10 minutos.</p>
+        <ol class="setup-password-steps">
+          <li>Abra o projeto Apps Script do painel.</li>
+          <li>Selecione <strong>gerarCodigoConfiguracaoSenhaPainel</strong> e clique em Executar.</li>
+          <li>No Registro de execução, copie o código e cole abaixo.</li>
+        </ol>
+        <label for="setup-admin-code">Código temporário</label>
+        <input id="setup-admin-code" type="text" inputmode="text" autocomplete="one-time-code" maxlength="64" minlength="64" pattern="[A-Fa-f0-9]{64}" required placeholder="Cole o código de 64 caracteres">
+        <label for="setup-new-password">Nova senha</label>
+        <input id="setup-new-password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required placeholder="Mínimo de 8 caracteres, com letra e número">
+        <label for="setup-confirm-password">Confirme a nova senha</label>
+        <input id="setup-confirm-password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required placeholder="Digite a senha novamente">
+        <p class="form-message" id="setup-password-message" role="alert"></p>
+        <button class="button button-primary button-full" type="submit" id="setup-password-save">Cadastrar senha</button>
+      </form>
+    </section>
+  </div>
   <div class="modal-backdrop password-backdrop" id="password-modal" hidden>
     <section class="password-card" role="dialog" aria-modal="true" aria-labelledby="password-title">
       <header class="detail-header"><div><span class="eyebrow">SEGURANÇA</span><h2 id="password-title">Alterar senha</h2></div><button class="icon-button" type="button" aria-label="Fechar" onclick="AdminPainel.fecharAlterarSenha()">×</button></header>
@@ -179,7 +204,7 @@
   <div class="toast" id="admin-toast" role="status" aria-live="polite"></div>
 
   <script src="js/config/loja.js?v=20261120-2"></script>
-  <script src="js/admin.js?v=20261211-1"></script>
+  <script src="js/admin.js?v=20261211-2"></script>
   <script src="js/admin-advanced.js?v=20261211-4"></script>
 </body>
 </html>
