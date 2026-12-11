@@ -38,7 +38,8 @@
     </a>
     <div class="top-actions" id="top-actions" hidden>
       <span class="connection"><i></i> Conectado</span>
-      <button class="button button-ghost" type="button" onclick="AdminPainel.abrirAlterarSenha()">Alterar senha</button>
+      <button class="button button-ghost" id="admin-change-password" type="button" onclick="AdminPainel.abrirAlterarSenha()" hidden>Alterar senha do administrador</button>
+      <button class="button button-ghost" id="staff-change-key" type="button" onclick="AdminPainel.abrirAlterarChaveEquipe()" hidden>Alterar minha chave</button>
       <button class="button button-ghost" type="button" onclick="AdminPainel.atualizar()">Atualizar</button>
       <button class="button button-ghost" type="button" onclick="AdminPainel.sair()">Sair</button>
     </div>
@@ -59,13 +60,13 @@
       <form class="login-card" id="login-form">
         <div class="login-symbol">TI</div>
         <h2>Acesso administrativo</h2>
-        <p>Entre com a senha definida para este painel.</p>
-        <label for="admin-username">Usuário (deixe em branco para administrador principal)</label>
+        <p>Administrador principal: deixe o usuário em branco. Equipe: informe o usuário individual e a chave recebida do administrador.</p>
+        <label for="admin-username">Usuário (equipe) · deixe em branco para o administrador principal</label>
         <input id="admin-username" type="text" autocomplete="username" maxlength="40" placeholder="Seu usuário de equipe, se houver">
         <label for="admin-password">Senha ou chave de acesso</label>
         <input id="admin-password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required placeholder="Digite sua senha">
         <button class="button button-primary button-full" type="submit" id="login-button">Entrar no painel</button>
-        <button class="button button-ghost button-full" type="button" id="setup-password-open">Cadastrar / redefinir senha</button>
+        <button class="button button-ghost button-full" type="button" id="setup-password-open">Configurar / recuperar senha do administrador</button>
         <p class="form-message" id="login-message" role="alert"></p>
         <div class="api-check">
           <div class="api-check-heading">
@@ -176,7 +177,7 @@
         <section class="orders-panel"><div class="panel-heading"><div><h2>Relatórios gerenciais</h2><p>Período escolhido, com base nos pedidos registrados.</p></div></div><form id="report-form" class="inline-form"><label>Data inicial<input id="report-from" type="date" required></label><label>Data final<input id="report-to" type="date" required></label><button class="button button-primary" type="submit">Gerar relatório</button><button id="report-export" class="button button-ghost" type="button" disabled>Exportar CSV</button></form><div id="report-results" class="advanced-content"><div class="empty-state">Escolha um período para consultar os resultados.</div></div></section>
       </section>
       <section id="team-tab-panel" class="tab-panel" role="tabpanel" data-admin-panel="team" aria-labelledby="tab-team" hidden>
-        <section class="orders-panel"><div class="panel-heading"><div><h2>Equipe e permissões</h2><p>Crie acessos individuais. A chave é exibida uma única vez e deve ser entregue em canal seguro.</p></div></div><form id="team-create-form" class="inline-form"><label>Nome<input id="team-name" maxlength="80" required></label><label>Usuário<input id="team-username" maxlength="40" pattern="[a-zA-Z0-9._-]{3,40}" required></label><label>Perfil<select id="team-role"><option value="gerente">Gerente</option><option value="atendimento">Atendimento</option><option value="cozinha">Cozinha</option><option value="entrega">Entregas</option><option value="cardapio">Cardápio</option></select></label><button class="button button-primary" type="submit">Criar acesso</button></form><div id="team-key-result" class="key-result" hidden></div><div id="team-users" class="advanced-content"></div></section>
+        <section class="orders-panel"><div class="panel-heading"><div><h2>Equipe e permissões</h2><p>Crie acessos individuais, redefina chaves perdidas e desative ou reative usuários. Toda nova chave é exibida uma única vez.</p></div></div><form id="team-create-form" class="inline-form"><label>Nome<input id="team-name" maxlength="80" required></label><label>Usuário<input id="team-username" maxlength="40" pattern="[a-zA-Z0-9._-]{3,40}" required></label><label>Perfil<select id="team-role"><option value="gerente">Gerente</option><option value="atendimento">Atendimento</option><option value="cozinha">Cozinha</option><option value="entrega">Entregas</option><option value="cardapio">Cardápio</option></select></label><button class="button button-primary" type="submit">Criar acesso</button></form><div id="team-key-result" class="key-result" hidden></div><div id="team-users" class="advanced-content"></div></section>
       </section>
       <div id="manual-order-modal" class="modal-backdrop" hidden><section class="password-card manual-order-card"><header class="detail-header"><div><span class="eyebrow">PEDIDO FORA DO SITE</span><h2>Cadastrar pedido manual</h2></div><button class="icon-button" id="manual-order-close" type="button" aria-label="Fechar">×</button></header><form id="manual-order-form" class="password-form"><div class="manual-order-fields"><label>Nome do cliente<input id="manual-name" maxlength="100" required></label><label>Telefone com DDD<input id="manual-phone" inputmode="tel" maxlength="20" required></label><label>CEP<input id="manual-cep" maxlength="9"></label><label>Rua<input id="manual-street" maxlength="150" required></label><label>Número<input id="manual-number" maxlength="30" required></label><label>Complemento<input id="manual-complement" maxlength="100"></label><label>Bairro<select id="manual-neighborhood" required></select></label><label>Pagamento<select id="manual-payment" required><option>Pix</option><option>Cartão de Débito</option><option>Cartão de Crédito</option><option>Dinheiro</option></select></label><label id="manual-change-wrap" hidden>Troco para<input id="manual-change" maxlength="40"></label></div><label>Combo<select id="manual-combo" required></select></label><div id="manual-flavors" class="manual-flavors"></div><label>Observações<textarea id="manual-observations" maxlength="500" rows="3"></textarea></label><label class="check-label"><input id="manual-optin" type="checkbox"> Cliente autorizou atualizações pelo WhatsApp</label><p id="manual-total-preview" class="muted-note">O total será calculado e validado pelo servidor.</p><button class="button button-primary button-full" type="submit">Registrar pedido</button></form></section></div>
       </div>
@@ -232,11 +233,24 @@
       </form>
     </section>
   </div>
+  <div class="modal-backdrop password-backdrop" id="staff-key-modal" hidden>
+    <section class="password-card" role="dialog" aria-modal="true" aria-labelledby="staff-key-title">
+      <header class="detail-header"><div><span class="eyebrow">SEGURANÇA DA EQUIPE</span><h2 id="staff-key-title">Alterar minha chave de acesso</h2></div><button class="icon-button" type="button" aria-label="Fechar" onclick="AdminPainel.fecharAlterarChaveEquipe()">×</button></header>
+      <form class="password-form" id="staff-key-form">
+        <p>Confirme a chave que você usa atualmente e escolha uma nova. Ao salvar, sua sessão será encerrada e será necessário entrar novamente.</p>
+        <label for="staff-current-key">Chave atual</label><input id="staff-current-key" type="password" minlength="8" maxlength="128" autocomplete="current-password" required>
+        <label for="staff-new-key">Nova chave</label><input id="staff-new-key" type="password" minlength="8" maxlength="128" autocomplete="new-password" required>
+        <label for="staff-confirm-key">Confirme a nova chave</label><input id="staff-confirm-key" type="password" minlength="8" maxlength="128" autocomplete="new-password" required>
+        <p class="form-message" id="staff-key-message" role="alert"></p>
+        <button class="button button-primary button-full" type="submit" id="staff-key-save">Salvar nova chave</button>
+      </form>
+    </section>
+  </div>
   <div class="toast" id="admin-toast" role="status" aria-live="polite"></div>
 
   <script src="js/admin-splash.js?v=20261211-1"></script>
   <script src="js/config/loja.js?v=20261120-2"></script>
-  <script src="js/admin.js?v=20261211-3"></script>
-  <script src="js/admin-advanced.js?v=20261211-5"></script>
+  <script src="js/admin.js?v=20261211-4"></script>
+  <script src="js/admin-advanced.js?v=20261211-6"></script>
 </body>
 </html>
