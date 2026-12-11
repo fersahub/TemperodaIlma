@@ -418,6 +418,9 @@ test('painel administrativo: arquivos, autenticação e sessão não expõem seg
  assert.match(js,/não reconhece a autenticação administrativa/);
  assert.match(css,/\.top-actions\[hidden\]/);
  assert.match(js,/adminLogin/);
+ assert.match(js,/function concluirBoasVindas\(data\)/);
+ assert.match(js,/Bem-vindo, '\+firstName/);
+ assert.match(css,/\.admin-login-loading\.is-visible/);
  assert.match(js,/localStorage\.setItem\('tempero_admin_token'/);
  assert.match(js,/localStorage\.getItem\('tempero_admin_token'/);
  assert.match(js,/crypto\.subtle/);
@@ -741,9 +744,6 @@ test('painel administrativo: workspace completo com navegação lateral e atalho
 test('painel administrativo: abertura animada usa a logo oficial e respeita movimento reduzido',()=>{
  const html=read('admin.html'),js=read('js/admin-splash.js'),css=read('css/admin-redesign.css');
  assert.match(html,/id="admin-splash"/);
- assert.match(js,/function concluirBoasVindas\(data\)/);
- assert.match(js,/Bem-vindo, '\+firstName/);
- assert.match(css,/\.admin-login-loading\.is-visible/);
  assert.match(html,/assets\/images\/marca\/LOGO\.PNG/);
  assert.match(html,/js\/admin-splash\.js\?v=20261211-2/);
  assert.match(html,/css\/admin-redesign\.css\?v=20261211-5/);
