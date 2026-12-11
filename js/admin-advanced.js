@@ -43,7 +43,13 @@
   function applyPermissions() {
     if(!data)return;
     const p=data.permissions&&typeof data.permissions==='object'?data.permissions:{};
-    const role=String(data.role||'').toLowerCase();
+    const user=data.user&&typeof data.user==='object'?data.user:{};
+    const rawRole=String(data.role||user.role||'').trim().toLowerCase()
+      .normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[\\s_-]+/g,'');
+    const primaryByIdentity=String(user.username||'').trim().toLowerCase()==='admin'
+      &&String(user.name||'').trim().toLowerCase()==='administrador';
+    const role=['admin','administrador','administradorprincipal','master','owner'].includes(rawRole)
+      ||primaryByIdentity?'admin':rawRole;
     // A interface não deve desaparecer quando uma implantação retornar um mapa parcial.
     // O servidor continua validando cada ação e cada consulta protegida.
     const roleDefaults={
