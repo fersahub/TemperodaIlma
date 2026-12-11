@@ -11,7 +11,7 @@
     el.textContent=message;el.classList.add('show');
     window.setTimeout(()=>el.classList.remove('show'),3600);
   }
-  function token() { return sessionStorage.getItem('tempero_admin_token')||''; }
+  function token() { return localStorage.getItem('tempero_admin_token')||sessionStorage.getItem('tempero_admin_token')||''; }
   function jsonp(action,params) {
     return new Promise((resolve,reject)=>{
       const api=window.TEMPERO_CONFIG&&window.TEMPERO_CONFIG.avaliacoes&&window.TEMPERO_CONFIG.avaliacoes.apiUrl;
