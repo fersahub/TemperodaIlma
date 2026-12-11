@@ -362,7 +362,7 @@ function respostaTexto_(dados) {
  * Mantém a aba Avaliacoes existente e cria as novas abas na mesma planilha.
  * ------------------------------------------------------------------ */
 
-var TEMPERO_API_VERSION = '2026.11.20.7';
+var TEMPERO_API_VERSION = '2026.12.11.1';
 
 var GESTAO = {
   ADMIN_SECRET_PROPERTY: 'TEMPERODA_ILMA_ADMIN_SECRET',
@@ -376,7 +376,10 @@ var GESTAO = {
     SETTINGS: 'Configuracoes',
     SHIPPING: 'Fretes',
     PRODUCTS: 'Produtos',
-    CATALOG: 'Catalogo'
+    CATALOG: 'Catalogo',
+    USERS: 'Usuarios',
+    CATALOG_HISTORY: 'HistoricoCatalogo',
+    CATALOG_SCHEDULE: 'ProgramacaoCatalogo'
   },
   ORDER_HEADERS: [
     'ID do pedido','Código de avaliação','Criado em','Atualizado em','Status',
@@ -405,6 +408,9 @@ var GESTAO = {
   SHIPPING_HEADERS: ['Bairro','Taxa','Ativo'],
   PRODUCT_HEADERS: ['ID','Produto','Categoria','Disponível'],
   CATALOG_HEADERS: ['ID','Tipo','Nome','Categoria','Tamanho','Quantidade','Preço','Ativo','Atualizado em'],
+  USER_HEADERS: ['ID','Nome','Usuário','Hash da chave','Perfil','Ativo','Criado em','Último acesso'],
+  CATALOG_HISTORY_HEADERS: ['ID','Catalogo ID','Data e hora','Preço anterior','Preço novo','Ativo anterior','Ativo novo','Responsável'],
+  CATALOG_SCHEDULE_HEADERS: ['ID','Catalogo ID','Novo status','Efetivar em','Aplicada em','Criada em','Responsável'],
   STATUSES: [
     'Aguardando confirmação','Pedido confirmado','Em preparação',
     'Pronto para entrega','Saiu para entrega','Entregue','Cancelado'
@@ -531,7 +537,9 @@ function garantirCatalogo_(planilha) {
   return aba;
 }
 function lerCatalogo_() {
-  var aba=garantirCatalogo_(),ultima=aba.getLastRow();
+  var aba=garantirCatalogo_();
+  aplicarProgramacoesCatalogoPendentes_(aba);
+  var ultima=aba.getLastRow();
   if(ultima<2)throw new Error('O catálogo ainda não possui produtos cadastrados.');
   var linhas=aba.getRange(2,1,ultima-1,GESTAO.CATALOG_HEADERS.length).getValues(),porId={};
   linhas.forEach(function(linha) {
@@ -568,7 +576,7 @@ function obterCatalogoPublico_() {
     })
   };
 }
-function atualizarCatalogoAdmin_(payload) {
+function atualizarCatalogoAdmin_(payload,sessao) {
   var id=String(payload&&payload.id||'');
   var definicao=CATALOGO_ITENS_FIXOS_.filter(function(item){return item.id===id;})[0];
   if(!definicao)throw new Error('Produto não encontrado no catálogo permitido.');
@@ -583,7 +591,9 @@ function atualizarCatalogoAdmin_(payload) {
   var aba=garantirCatalogo_(),ultima=aba.getLastRow(),ids=aba.getRange(2,1,ultima-1,1).getValues(),linha=-1;
   for(var i=0;i<ids.length;i++)if(String(ids[i][0])===id){linha=i+2;break;}
   if(linha<2)throw new Error('A linha do produto não foi encontrada na aba Catalogo.');
-  aba.getRange(linha,7,1,3).setValues([[preco,payload.active,new Date()]]);
+  var anterior=aba.getRange(linha,7,1,3).getValues()[0],agora=new Date();
+  abaGestao_(GESTAO.SHEETS.CATALOG_HISTORY).appendRow([criarIdUnico_('CAT-'),id,agora,Number(anterior[0]||0),preco,anterior[1]===true,payload.active,limparCampo_(sessao&&sessao.name,80)||'Painel administrativo']);
+  aba.getRange(linha,7,1,3).setValues([[preco,payload.active,agora]]);
   return {ok:true,item:{id:id,price:preco,active:payload.active},message:'Preço e disponibilidade de '+definicao.nome+' atualizados com sucesso.'};
 }
 
@@ -613,7 +623,10 @@ function configurarAbasGestao_(planilha) {
     [GESTAO.SHEETS.SETTINGS,GESTAO.SETTINGS_HEADERS],
     [GESTAO.SHEETS.SHIPPING,GESTAO.SHIPPING_HEADERS],
     [GESTAO.SHEETS.PRODUCTS,GESTAO.PRODUCT_HEADERS],
-    [GESTAO.SHEETS.CATALOG,GESTAO.CATALOG_HEADERS]
+    [GESTAO.SHEETS.CATALOG,GESTAO.CATALOG_HEADERS],
+    [GESTAO.SHEETS.USERS,GESTAO.USER_HEADERS],
+    [GESTAO.SHEETS.CATALOG_HISTORY,GESTAO.CATALOG_HISTORY_HEADERS],
+    [GESTAO.SHEETS.CATALOG_SCHEDULE,GESTAO.CATALOG_SCHEDULE_HEADERS]
   ];
   definicoes.forEach(function(item) {
     var aba = planilha.getSheetByName(item[0]) || planilha.insertSheet(item[0]);
@@ -714,13 +727,16 @@ function doGet(e) {
       limitarConsultaFretePrimeiroPedido_(telefone);
       return resposta_(callback,{ok:true,eligible:!telefoneTemPedidoRegistrado_(telefone)});
     }
-    if (action === 'adminChallenge') return criarDesafioAdmin_(callback);
+    if (action === 'adminChallenge') return criarDesafioAdmin_(callback,params);
     if (action === 'adminLogin') return autenticarAdmin_(params);
     if (action === 'adminData') {
-      if (!validarSessaoAdmin_(params.token)) {
-        return resposta_(callback,{ok:false,code:'SESSION_INVALID',message:'Sessão inválida ou expirada.'});
-      }
-      return resposta_(callback,obterDadosPainelAdmin_());
+      var sessaoData=obterSessaoAdmin_(params.token);
+      if (!sessaoData) return resposta_(callback,{ok:false,code:'SESSION_INVALID',message:'Sessão inválida ou expirada.'});
+      return resposta_(callback,obterDadosPainelAdmin_(sessaoData));
+    }
+    if (action === 'adminReport') {
+      var sessaoRelatorio=exigirPermissaoAdmin_(params.token,'reports');
+      return resposta_(callback,obterRelatorioAdmin_(params,sessaoRelatorio));
     }
     if (action === 'adminOperation') {
       var opId = String(params.operationId || '');
@@ -759,6 +775,7 @@ function obterSaudeApi_() {
     try {
       var planilha = SpreadsheetApp.openById(spreadsheetId);
       spreadsheetAccessible = true;
+      configurarAbasGestao_(planilha);
       garantirCatalogo_(planilha);
       missingSheets = requiredSheets.filter(function(name) {
         return !planilha.getSheetByName(name);
@@ -802,39 +819,68 @@ function doPost(e) {
   if (action === 'adminMarkNotification') return executarOperacaoAdmin_(params,'notification');
   if (action === 'adminChangePassword') return executarOperacaoAdmin_(params,'password');
   if (action === 'adminSaveCatalog') return executarOperacaoAdmin_(params,'catalog');
+  if (action === 'adminCreateStaff') return executarOperacaoAdmin_(params,'createStaff');
+  if (action === 'adminToggleStaff') return executarOperacaoAdmin_(params,'toggleStaff');
+  if (action === 'adminBulkUpdate') return executarOperacaoAdmin_(params,'bulkStatus');
+  if (action === 'adminCreateOrder') return executarOperacaoAdmin_(params,'manualOrder');
+  if (action === 'adminScheduleCatalog') return executarOperacaoAdmin_(params,'scheduleCatalog');
   return doPostAvaliacoes_(e);
 }
 
-function criarDesafioAdmin_(callback) {
-  var secret = PropertiesService.getScriptProperties().getProperty(GESTAO.ADMIN_SECRET_PROPERTY);
-  if (!secret) {
-    return resposta_(callback,{
-      ok:false,code:'ADMIN_NOT_CONFIGURED',
-      message:'A senha administrativa ainda não foi configurada neste projeto do Apps Script.'
-    });
-  }
-  var nonce = Utilities.getUuid().replace(/-/g,'') + Utilities.getUuid().replace(/-/g,'');
-  CacheService.getScriptCache().put('temp-admin-nonce:'+nonce,'1',120);
-  return resposta_(callback,{ok:true,nonce:nonce,apiVersion:TEMPERO_API_VERSION});
+function criarDesafioAdmin_(callback,params) {
+  var username=limparCampo_(params&&params.username,40).toLowerCase();
+  var secret=PropertiesService.getScriptProperties().getProperty(GESTAO.ADMIN_SECRET_PROPERTY);
+  if(!secret) return resposta_(callback,{ok:false,code:'ADMIN_NOT_CONFIGURED',message:'A senha administrativa ainda não foi configurada neste projeto do Apps Script.'});
+  var nonce=Utilities.getUuid().replace(/-/g,'')+Utilities.getUuid().replace(/-/g,'');
+  var dados={mode:username?'staff':'master',username:username};
+  CacheService.getScriptCache().put('temp-admin-nonce:'+nonce,JSON.stringify(dados),120);
+  return resposta_(callback,{ok:true,nonce:nonce,loginMode:dados.mode,apiVersion:TEMPERO_API_VERSION});
 }
-
 function autenticarAdmin_(params) {
-  var nonce = String(params.nonce || '');
-  var proof = String(params.proof || '');
-  var cache = CacheService.getScriptCache();
-  var challengeKey = 'temp-admin-nonce:'+nonce;
-  if (!/^[A-Fa-f0-9]{64}$/.test(nonce) || cache.get(challengeKey) !== '1') {
-    return resposta_(params.callback,{ok:false,code:'CHALLENGE_EXPIRED',message:'Desafio de autenticação expirado. Tente novamente.'});
-  }
+  var nonce=String(params.nonce||''),proof=String(params.proof||''),username=limparCampo_(params.username,40).toLowerCase();
+  var cache=CacheService.getScriptCache(),challengeKey='temp-admin-nonce:'+nonce;
+  var raw=cache.get(challengeKey);
+  if(!/^[A-Fa-f0-9]{64}$/.test(nonce)||!raw) return resposta_(params.callback,{ok:false,code:'CHALLENGE_EXPIRED',message:'Desafio de autenticação expirado. Tente novamente.'});
   cache.remove(challengeKey);
-  var secret = PropertiesService.getScriptProperties().getProperty(GESTAO.ADMIN_SECRET_PROPERTY);
-  if (!secret) return resposta_(params.callback,{ok:false,code:'ADMIN_NOT_CONFIGURED',message:'A senha do painel ainda não foi configurada no Apps Script.'});
-  var esperado = Utilities.base64Encode(Utilities.computeHmacSha256Signature(nonce,secret));
-  if (!compararSeguro_(esperado,proof)) return resposta_(params.callback,{ok:false,code:'INVALID_CREDENTIALS',message:'Senha incorreta.'});
-  var token = Utilities.getUuid().replace(/-/g,'') + Utilities.getUuid().replace(/-/g,'');
-  var versaoSessao = String(PropertiesService.getScriptProperties().getProperty(GESTAO.ADMIN_SESSION_VERSION_PROPERTY) || '1');
-  cache.put('temp-admin-session:'+token,versaoSessao,21600);
-  return resposta_(params.callback,{ok:true,token:token,expiresIn:21600});
+  var desafio;try{desafio=JSON.parse(raw);}catch(e){desafio={mode:'master',username:''};}
+  if(String(desafio.username||'')!==username) return resposta_(params.callback,{ok:false,code:'INVALID_CREDENTIALS',message:'Usuário ou chave de acesso incorretos.'});
+  var versaoSessao=String(PropertiesService.getScriptProperties().getProperty(GESTAO.ADMIN_SESSION_VERSION_PROPERTY)||'1');
+  var sessao;
+  if(desafio.mode==='staff') {
+    var usuario=buscarUsuarioEquipe_(username);
+    if(!usuario||usuario.ativo!==true) return resposta_(params.callback,{ok:false,code:'INVALID_CREDENTIALS',message:'Usuário ou chave de acesso incorretos.'});
+    var esperadoEquipe=Utilities.base64Encode(Utilities.computeHmacSha256Signature(nonce,usuario.hash));
+    if(!compararSeguro_(esperadoEquipe,proof)) return resposta_(params.callback,{ok:false,code:'INVALID_CREDENTIALS',message:'Usuário ou chave de acesso incorretos.'});
+    sessao={version:versaoSessao,role:usuario.perfil,userId:usuario.id,name:usuario.nome,username:usuario.usuario};
+    var aba=abaGestao_(GESTAO.SHEETS.USERS);
+    aba.getRange(usuario.row,8).setValue(new Date());
+  } else {
+    var secret=PropertiesService.getScriptProperties().getProperty(GESTAO.ADMIN_SECRET_PROPERTY);
+    if(!secret) return resposta_(params.callback,{ok:false,code:'ADMIN_NOT_CONFIGURED',message:'A senha do painel ainda não foi configurada no Apps Script.'});
+    var esperado=Utilities.base64Encode(Utilities.computeHmacSha256Signature(nonce,secret));
+    if(!compararSeguro_(esperado,proof)) return resposta_(params.callback,{ok:false,code:'INVALID_CREDENTIALS',message:'Senha incorreta.'});
+    sessao={version:versaoSessao,role:'admin',userId:'master',name:'Administrador',username:'admin'};
+  }
+  var token=Utilities.getUuid().replace(/-/g,'')+Utilities.getUuid().replace(/-/g,'');
+  cache.put('temp-admin-session:'+token,JSON.stringify(sessao),21600);
+  return resposta_(params.callback,{ok:true,token:token,expiresIn:21600,role:sessao.role,name:sessao.name});
+}
+function hashChaveEquipe_(chave) {
+  var bytes=Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,String(chave),Utilities.Charset.UTF_8);
+  return bytes.map(function(b){return ('0'+((b+256)%256).toString(16)).slice(-2);}).join('');
+}
+function buscarUsuarioEquipe_(username) {
+  var aba=abaGestao_(GESTAO.SHEETS.USERS),ultima=aba.getLastRow();
+  if(ultima<2)return null;
+  var linhas=aba.getRange(2,1,ultima-1,GESTAO.USER_HEADERS.length).getValues();
+  var alvo=String(username||'').toLowerCase();
+  for(var i=0;i<linhas.length;i++) {
+    if(String(linhas[i][2]||'').toLowerCase()===alvo) return {
+      id:String(linhas[i][0]),nome:String(linhas[i][1]),usuario:String(linhas[i][2]),
+      hash:String(linhas[i][3]),perfil:String(linhas[i][4]),ativo:linhas[i][5]===true,row:i+2
+    };
+  }
+  return null;
 }
 
 function compararSeguro_(a,b) {
@@ -844,10 +890,40 @@ function compararSeguro_(a,b) {
   return diferenca===0;
 }
 
-function validarSessaoAdmin_(token) {
-  if (!/^[A-Fa-f0-9]{64}$/.test(String(token || ''))) return false;
-  var versaoAtual = String(PropertiesService.getScriptProperties().getProperty(GESTAO.ADMIN_SESSION_VERSION_PROPERTY) || '1');
-  return CacheService.getScriptCache().get('temp-admin-session:'+String(token)) === versaoAtual;
+function obterSessaoAdmin_(token) {
+  if(!/^[A-Fa-f0-9]{64}$/.test(String(token||'')))return null;
+  var salvo=CacheService.getScriptCache().get('temp-admin-session:'+String(token));
+  var versaoAtual=String(PropertiesService.getScriptProperties().getProperty(GESTAO.ADMIN_SESSION_VERSION_PROPERTY)||'1');
+  if(salvo===versaoAtual)return {version:versaoAtual,role:'admin',userId:'master',name:'Administrador',username:'admin'};
+  if(!salvo)return null;
+  try{
+    var sessao=JSON.parse(salvo);
+    if(!sessao||String(sessao.version)!==versaoAtual)return null;
+    if(sessao.userId&&sessao.userId!=='master'){
+      var usuario=buscarUsuarioEquipe_(String(sessao.username||''));
+      if(!usuario||usuario.ativo!==true||usuario.id!==sessao.userId)return null;
+    }
+    return sessao;
+  }catch(e){return null;}
+}
+function validarSessaoAdmin_(token) {return Boolean(obterSessaoAdmin_(token));}
+function permissaoAdmin_(sessao,capacidade) {
+  if(!sessao)return false;
+  if(sessao.role==='admin')return true;
+  var regras={
+    gerente:['dashboard','orders','attendance','kanban','production','reports','catalog','history','print','bulk','manualOrder','schedule','notifications'],
+    atendimento:['dashboard','orders','attendance','kanban','history','manualOrder','notifications'],
+    cozinha:['dashboard','kanban','production','history','kitchenStatus'],
+    entrega:['dashboard','orders','kanban','history','deliveryStatus'],
+    cardapio:['dashboard','catalog','schedule']
+  };
+  return (regras[sessao.role]||[]).indexOf(capacidade)>=0;
+}
+function exigirPermissaoAdmin_(token,capacidade) {
+  var sessao=obterSessaoAdmin_(token);
+  if(!sessao)throw new Error('Sessão inválida ou expirada.');
+  if(!permissaoAdmin_(sessao,capacidade))throw new Error('Seu perfil não tem permissão para esta funcionalidade.');
+  return sessao;
 }
 
 function criarIdUnico_(prefixo) {
@@ -1142,54 +1218,307 @@ function registrarOuAtualizarCliente_(pedido,agora) {
   }
 }
 
-function obterDadosPainelAdmin_() {
+function obterDadosPainelAdmin_(sessao) {
+  sessao=sessao||{role:'admin',name:'Administrador'};
   var ordersSheet=abaGestao_(GESTAO.SHEETS.ORDERS);
   var itemsSheet=abaGestao_(GESTAO.SHEETS.ITEMS);
   var noticesSheet=abaGestao_(GESTAO.SHEETS.NOTIFICATIONS);
-  var orderLast=ordersSheet.getLastRow(),orders=[];
-  if(orderLast>=2) {
-    var start=Math.max(2,orderLast-199);
-    var rows=ordersSheet.getRange(start,1,orderLast-start+1,GESTAO.ORDER_HEADERS.length).getValues();
-    var itemRows=itemsSheet.getLastRow()>=2
-      ? itemsSheet.getRange(2,1,itemsSheet.getLastRow()-1,GESTAO.ITEM_HEADERS.length).getValues() : [];
-    var noticeRows=noticesSheet.getLastRow()>=2
-      ? noticesSheet.getRange(2,1,noticesSheet.getLastRow()-1,GESTAO.NOTIFICATION_HEADERS.length).getValues() : [];
-    var itemsByOrder={},noticeByOrder={};
-    itemRows.forEach(function(r) {
-      var id=String(r[0]);
-      if(!itemsByOrder[id]) itemsByOrder[id]=[];
-      itemsByOrder[id].push({kind:String(r[1]),reference:String(r[2]),name:String(r[3]),
-        flavorSummary:String(r[4]),size:String(r[5]),quantity:Number(r[6]||0),
-        unitPrice:Number(r[7]||0),total:Number(r[8]||0),obs:String(r[9]||'')});
+  var historySheet=abaGestao_(GESTAO.SHEETS.HISTORY);
+  var orderLast=ordersSheet.getLastRow();
+  var allRows=orderLast>=2?ordersSheet.getRange(2,1,orderLast-1,GESTAO.ORDER_HEADERS.length).getValues():[];
+  var itemRows=itemsSheet.getLastRow()>=2?itemsSheet.getRange(2,1,itemsSheet.getLastRow()-1,GESTAO.ITEM_HEADERS.length).getValues():[];
+  var noticeRows=noticesSheet.getLastRow()>=2?noticesSheet.getRange(2,1,noticesSheet.getLastRow()-1,GESTAO.NOTIFICATION_HEADERS.length).getValues():[];
+  var historyRows=historySheet.getLastRow()>=2?historySheet.getRange(2,1,historySheet.getLastRow()-1,GESTAO.HISTORY_HEADERS.length).getValues():[];
+  var start=Math.max(0,allRows.length-200),selectedRows=allRows.slice(start).reverse();
+  var selectedIds={},itemsByOrder={},noticeByOrder={},historyByOrder={},orders=[];
+  selectedRows.forEach(function(r){selectedIds[String(r[0])]=true;});
+  itemRows.forEach(function(r) {
+    var id=String(r[0]||'');if(!selectedIds[id])return;
+    if(!itemsByOrder[id])itemsByOrder[id]=[];
+    itemsByOrder[id].push({kind:String(r[1]),reference:String(r[2]),name:String(r[3]),
+      flavorSummary:String(r[4]),size:String(r[5]),quantity:Number(r[6]||0),
+      unitPrice:Number(r[7]||0),total:Number(r[8]||0),obs:String(r[9]||'')});
+  });
+  noticeRows.forEach(function(r) {
+    var id=String(r[1]||'');if(!selectedIds[id])return;
+    noticeByOrder[id]={id:String(r[0]),createdAt:formatarDataPainel_(r[2]),status:String(r[6]),message:String(r[5])};
+  });
+  historyRows.forEach(function(r) {
+    var id=String(r[1]||'');if(!selectedIds[id])return;
+    if(!historyByOrder[id])historyByOrder[id]=[];
+    historyByOrder[id].push({id:String(r[0]),createdAt:formatarDataPainel_(r[2]),oldStatus:String(r[3]||''),newStatus:String(r[4]||''),note:String(r[5]||''),responsible:String(r[6]||'')});
+  });
+  selectedRows.forEach(function(r) {
+    var id=String(r[0]);
+    orders.push({
+      id:id,reviewId:String(r[1]),createdAt:formatarDataPainel_(r[2]),updatedAt:formatarDataPainel_(r[3]),
+      status:String(r[4]),name:String(r[5]),phone:String(r[6]),notificationsOptIn:r[7]===true,
+      cep:String(r[8]),street:String(r[9]),number:String(r[10]),complement:String(r[11]),
+      neighborhood:String(r[12]),payment:String(r[13]),changeFor:String(r[14]),observations:String(r[15]),
+      subtotal:Number(r[16]||0),shipping:Number(r[17]||0),total:Number(r[18]||0),
+      deliveryDate:String(r[19]),city:String(r[20]),items:itemsByOrder[id]||[],
+      lastNotification:noticeByOrder[id]||null,history:historyByOrder[id]||[]
     });
-    noticeRows.forEach(function(r) {
-      noticeByOrder[String(r[1])]={id:String(r[0]),createdAt:formatarDataPainel_(r[2]),
-        status:String(r[6]),message:String(r[5])};
-    });
-    rows.forEach(function(r) {
-      var id=String(r[0]);
-      orders.push({
-        id:id,reviewId:String(r[1]),createdAt:formatarDataPainel_(r[2]),
-        updatedAt:formatarDataPainel_(r[3]),status:String(r[4]),name:String(r[5]),
-        phone:String(r[6]),notificationsOptIn:r[7]===true,cep:String(r[8]),
-        street:String(r[9]),number:String(r[10]),complement:String(r[11]),
-        neighborhood:String(r[12]),payment:String(r[13]),changeFor:String(r[14]),
-        observations:String(r[15]),subtotal:Number(r[16]||0),shipping:Number(r[17]||0),
-        total:Number(r[18]||0),deliveryDate:String(r[19]),city:String(r[20]),
-        items:itemsByOrder[id]||[],lastNotification:noticeByOrder[id]||null
-      });
-    });
-    orders.reverse();
+  });
+  var statusCounts={};GESTAO.STATUSES.forEach(function(st){statusCounts[st]=0;});
+  var hoje=Utilities.formatDate(new Date(),'America/Bahia','yyyy-MM-dd');
+  var mesAtual=Utilities.formatDate(new Date(),'America/Bahia','yyyy-MM');
+  var pedidosValidos=0,valorValido=0,hojeCount=0,mesCount=0,cancelados=0;
+  var orderStatusById={};
+  allRows.forEach(function(r) {
+    var status=String(r[4]||''),id=String(r[0]||''),data=r[2];
+    statusCounts[status]=(statusCounts[status]||0)+1;orderStatusById[id]=status;
+    if(status==='Cancelado'){cancelados++;return;}
+    pedidosValidos++;valorValido+=Number(r[18]||0);
+    if(data instanceof Date) {
+      var dia=Utilities.formatDate(data,'America/Bahia','yyyy-MM-dd');
+      if(dia===hoje)hojeCount++;
+      if(dia.slice(0,7)===mesAtual)mesCount++;
+    }
+  });
+  var itensProducao={},observacoesProducao=[];
+  itemRows.forEach(function(r) {
+    var orderId=String(r[0]||''),status=orderStatusById[orderId];
+    if(['Pedido confirmado','Em preparação','Pronto para entrega'].indexOf(status)<0)return;
+    var kind=String(r[1]||''),name=String(r[3]||''),size=String(r[5]||''),qty=Number(r[6]||0);
+    var summary=String(r[4]||''),obs=String(r[9]||'');
+    function somar(nome,quantidade) {
+      var key=nome+'|'+size;
+      if(!itensProducao[key])itensProducao[key]={name:nome,size:size,quantity:0};
+      itensProducao[key].quantity+=quantidade;
+    }
+    if(kind==='Combo') {
+      var regex=/(\d+)x\s*([^,]+)/g,match,encontrou=false;
+      while((match=regex.exec(summary))!==null){somar(String(match[2]).trim(),Number(match[1]));encontrou=true;}
+      if(!encontrou)somar(name,qty);
+    } else somar(name,qty);
+    if(obs)observacoesProducao.push({orderId:orderId,note:obs});
+  });
+  allRows.forEach(function(r){
+    var st=String(r[4]||''),obs=String(r[15]||'');
+    if(obs&&['Pedido confirmado','Em preparação','Pronto para entrega'].indexOf(st)>=0)
+      observacoesProducao.push({orderId:String(r[0]),note:'Observação do pedido: '+obs});
+  });
+  var producao=Object.keys(itensProducao).map(function(k){return itensProducao[k];})
+    .sort(function(a,b){return a.name.localeCompare(b.name,'pt-BR');});
+  var perms=['dashboard','orders','attendance','kanban','production','reports','catalog','history','print','bulk','manualOrder','schedule','notifications','team'];
+  var permissions={};perms.forEach(function(p){permissions[p]=permissaoAdmin_(sessao,p);});
+  permissions.overview=permissions.dashboard===true;
+  if(sessao.role==='cozinha') {
+    orders=orders.filter(function(o){return ['Pedido confirmado','Em preparação','Pronto para entrega'].indexOf(o.status)>=0;})
+      .map(function(o){return {id:o.id,createdAt:o.createdAt,status:o.status,items:o.items.map(function(item){return {kind:item.kind,name:item.name,flavorSummary:item.flavorSummary,size:item.size,quantity:item.quantity,obs:item.obs};}),observations:o.observations,history:o.history};});
+  } else if(sessao.role==='entrega') {
+    orders=orders.filter(function(o){return ['Pronto para entrega','Saiu para entrega'].indexOf(o.status)>=0;})
+      .map(function(o){return {id:o.id,createdAt:o.createdAt,status:o.status,name:o.name,phone:o.phone,cep:o.cep,street:o.street,number:o.number,complement:o.complement,neighborhood:o.neighborhood,city:o.city,deliveryDate:o.deliveryDate,observations:o.observations,payment:o.payment,changeFor:o.changeFor,subtotal:o.subtotal,shipping:o.shipping,total:o.total,items:o.items,history:o.history};});
+  } else if(sessao.role==='cardapio') orders=[];
+  var canCatalog=permissaoAdmin_(sessao,'catalog');
+  var canManual=permissaoAdmin_(sessao,'manualOrder');
+  var catalog=canCatalog?obterCatalogoAdmin_():[];
+  var products=[],freights=[],users=[],catalogHistory=[],schedules=[];
+  if(canManual) {
+    var productSheet=abaGestao_(GESTAO.SHEETS.PRODUCTS),pLast=productSheet.getLastRow();
+    if(pLast>=2)products=productSheet.getRange(2,1,pLast-1,4).getValues().map(function(r){return {id:String(r[0]),name:String(r[1]),category:String(r[2]),available:r[3]===true};}).filter(function(p){return p.available;});
+    var freightSheet=abaGestao_(GESTAO.SHEETS.SHIPPING),fLast=freightSheet.getLastRow();
+    if(fLast>=2)freights=freightSheet.getRange(2,1,fLast-1,3).getValues().filter(function(r){return r[2]!==false;}).map(function(r){return {neighborhood:String(r[0]),fee:Number(r[1]||0)};});
   }
-  var statusCounts={};
-  GESTAO.STATUSES.forEach(function(s){statusCounts[s]=0;});
-  orders.forEach(function(o){statusCounts[o.status]=(statusCounts[o.status]||0)+1;});
-  return {ok:true,orders:orders,statuses:GESTAO.STATUSES,stats:{
-    total:orders.length,awaiting:statusCounts[STATUS_INICIAL_PEDIDO_]||0,
-    inProgress:(statusCounts['Pedido confirmado']||0)+(statusCounts['Em preparação']||0),
-    outForDelivery:statusCounts['Saiu para entrega']||0,
-    delivered:statusCounts['Entregue']||0
-  },catalog:obterCatalogoAdmin_(),spreadsheetUrl:planilhaGestao_().getUrl()};
+  if(canCatalog) {
+    var hist=abaGestao_(GESTAO.SHEETS.CATALOG_HISTORY),hLast=hist.getLastRow();
+    if(hLast>=2)catalogHistory=hist.getRange(Math.max(2,hLast-49),1,Math.min(50,hLast-1),GESTAO.CATALOG_HISTORY_HEADERS.length).getValues().reverse().map(function(r){return {id:String(r[0]),catalogId:String(r[1]),createdAt:formatarDataPainel_(r[2]),oldPrice:Number(r[3]||0),newPrice:Number(r[4]||0),oldActive:r[5]===true,newActive:r[6]===true,responsible:String(r[7]||'')};});
+    var agenda=abaGestao_(GESTAO.SHEETS.CATALOG_SCHEDULE),aLast=agenda.getLastRow();
+    if(aLast>=2)schedules=agenda.getRange(2,1,aLast-1,GESTAO.CATALOG_SCHEDULE_HEADERS.length).getValues().filter(function(r){return !r[4];}).map(function(r){return {id:String(r[0]),catalogId:String(r[1]),active:r[2]===true,effectiveAt:formatarDataPainel_(r[3])};});
+  }
+  if(sessao.role==='admin') {
+    var userSheet=abaGestao_(GESTAO.SHEETS.USERS),uLast=userSheet.getLastRow();
+    if(uLast>=2)users=userSheet.getRange(2,1,uLast-1,GESTAO.USER_HEADERS.length).getValues().map(function(r){return {id:String(r[0]),name:String(r[1]),username:String(r[2]),role:String(r[4]),active:r[5]===true,lastLogin:formatarDataPainel_(r[7])};});
+  }
+  return {
+    ok:true,role:sessao.role,user:{name:sessao.name,username:sessao.username},permissions:permissions,
+    orders:orders,statuses:GESTAO.STATUSES,
+    stats:{total:allRows.length,awaiting:statusCounts[STATUS_INICIAL_PEDIDO_]||0,
+      inProgress:(statusCounts['Pedido confirmado']||0)+(statusCounts['Em preparação']||0),
+      outForDelivery:statusCounts['Saiu para entrega']||0,delivered:statusCounts['Entregue']||0,
+      cancelled:cancelados,validOrders:pedidosValidos,ordersValue:permissaoAdmin_(sessao,'reports')?arredondarDinheiro_(valorValido):null,
+      averageTicket:permissaoAdmin_(sessao,'reports')?(pedidosValidos?arredondarDinheiro_(valorValido/pedidosValidos):0):null,today:hojeCount,thisMonth:mesCount},
+    catalog:catalog,products:products,freights:freights,users:users,
+    catalogHistory:catalogHistory,schedules:schedules,
+    production:{items:permissaoAdmin_(sessao,'production')?producao:[],notes:permissaoAdmin_(sessao,'production')?observacoesProducao:[]},
+    spreadsheetUrl:planilhaGestao_().getUrl()
+  };
+}
+function obterRelatorioAdmin_(params,sessao) {
+  var aba=abaGestao_(GESTAO.SHEETS.ORDERS),ultima=aba.getLastRow();
+  var rows=ultima>=2?aba.getRange(2,1,ultima-1,GESTAO.ORDER_HEADERS.length).getValues():[];
+  var from=String(params.from||''),to=String(params.to||'');
+  var status={},payments={},neighborhoods={},selected={},total=0,count=0,cancelled=0;
+  function dia(valor) {
+    if(valor instanceof Date)return Utilities.formatDate(valor,'America/Bahia','yyyy-MM-dd');
+    var d=new Date(valor);return isNaN(d.getTime())?'':Utilities.formatDate(d,'America/Bahia','yyyy-MM-dd');
+  }
+  rows.forEach(function(r) {
+    var date=dia(r[2]);if(from&&date<from)return;if(to&&date>to)return;
+    var st=String(r[4]||''),id=String(r[0]||'');
+    status[st]=(status[st]||0)+1;selected[id]=true;
+    if(st==='Cancelado'){cancelled++;return;}
+    count++;total+=Number(r[18]||0);
+    var pay=String(r[13]||'Não informado');payments[pay]=(payments[pay]||0)+Number(r[18]||0);
+    var hood=String(r[12]||'Não informado');neighborhoods[hood]=(neighborhoods[hood]||0)+1;
+  });
+  var itemsSheet=abaGestao_(GESTAO.SHEETS.ITEMS),iLast=itemsSheet.getLastRow();
+  var itemRows=iLast>=2?itemsSheet.getRange(2,1,iLast-1,GESTAO.ITEM_HEADERS.length).getValues():[];
+  var products={};
+  itemRows.forEach(function(r) {
+    if(!selected[String(r[0]||'')]||!r[0])return;
+    function add(name,size,qty,value) {
+      var key=name+'|'+size;if(!products[key])products[key]={name:name,size:size,quantity:0,total:0};
+      products[key].quantity+=qty;products[key].total+=value;
+    }
+    if(String(r[1])==='Combo') {
+      var re=/(\d+)x\s*([^,]+)/g,m,found=false,unit=Number(r[7]||0);
+      while((m=re.exec(String(r[4]||'')))!==null){add(String(m[2]).trim(),String(r[5]||''),Number(m[1]),unit*Number(m[1]));found=true;}
+      if(!found)add(String(r[3]||''),String(r[5]||''),Number(r[6]||0),Number(r[8]||0));
+    } else add(String(r[3]||''),String(r[5]||''),Number(r[6]||0),Number(r[8]||0));
+  });
+  function ordenado(obj,key){return Object.keys(obj).map(function(k){var x={name:k,value:obj[k]};x[key]=obj[k];return x;});}
+  return {ok:true,from:from,to:to,orders:count+cancelled,validOrders:count,cancelled:cancelled,
+    orderValue:arredondarDinheiro_(total),averageTicket:count?arredondarDinheiro_(total/count):0,
+    statuses:status,payments:payments,neighborhoods:neighborhoods,
+    products:Object.keys(products).map(function(k){return products[k];}).sort(function(a,b){return b.quantity-a.quantity;})};
+}
+function aplicarProgramacoesCatalogoPendentes_(abaCatalogo) {
+  var ss=planilhaGestao_(),agenda=ss.getSheetByName(GESTAO.SHEETS.CATALOG_SCHEDULE);
+  if(!agenda||agenda.getLastRow()<2)return;
+  var ultima=agenda.getLastRow(),rows=agenda.getRange(2,1,ultima-1,GESTAO.CATALOG_SCHEDULE_HEADERS.length).getValues();
+  var agora=new Date(),catalogRows=abaCatalogo.getLastRow()>=2?abaCatalogo.getRange(2,1,abaCatalogo.getLastRow()-1,GESTAO.CATALOG_HEADERS.length).getValues():[];
+  var pendentes=[];
+  rows.forEach(function(r,i) {
+    if(r[4])return;
+    var data=r[3] instanceof Date?r[3]:new Date(r[3]);
+    if(!isNaN(data.getTime())&&data.getTime()<=agora.getTime())pendentes.push({row:r,index:i,date:data});
+  });
+  pendentes.sort(function(a,b){return a.date.getTime()-b.date.getTime();});
+  pendentes.forEach(function(item) {
+    var r=item.row,id=String(r[1]||''),active=r[2]===true,linha=-1;
+    for(var j=0;j<catalogRows.length;j++)if(String(catalogRows[j][0])===id){linha=j+2;break;}
+    if(linha>=2) {
+      var anterior=abaCatalogo.getRange(linha,7,1,3).getValues()[0];
+      if(anterior[1]!==active) {
+        abaCatalogo.getRange(linha,8,1,2).setValues([[active,agora]]);
+        abaGestao_(GESTAO.SHEETS.CATALOG_HISTORY).appendRow([criarIdUnico_('CAT-'),id,agora,Number(anterior[0]||0),Number(anterior[0]||0),anterior[1]===true,active,String(r[6]||'Programação automática')]);
+      }
+    }
+    agenda.getRange(item.index+2,5).setValue(agora);
+  });
+}
+function criarUsuarioEquipeAdmin_(payload,sessao) {
+  if(!sessao||sessao.role!=='admin')throw new Error('Somente o administrador principal pode criar usuários.');
+  var nome=limparCampo_(payload.name,80),username=limparCampo_(payload.username,40).toLowerCase(),perfil=String(payload.role||'');
+  var papeis=['gerente','atendimento','cozinha','entrega','cardapio'];
+  if(!nome)throw new Error('Informe o nome do usuário.');
+  if(!/^[a-z0-9._-]{3,40}$/.test(username))throw new Error('O usuário deve ter de 3 a 40 caracteres: letras, números, ponto, hífen ou sublinhado.');
+  if(papeis.indexOf(perfil)<0)throw new Error('Selecione um perfil de acesso válido.');
+  if(buscarUsuarioEquipe_(username))throw new Error('Já existe um usuário com este identificador.');
+  var chave=Utilities.getUuid().replace(/-/g,'')+Utilities.getUuid().replace(/-/g,'');
+  var id=criarIdUnico_('USR-'),agora=new Date();
+  abaGestao_(GESTAO.SHEETS.USERS).appendRow([id,nome,username,hashChaveEquipe_(chave),perfil,true,agora,'']);
+  return {ok:true,user:{id:id,name:nome,username:username,role:perfil,active:true},accessKey:chave,message:'Usuário criado. Copie a chave de acesso agora; ela não será exibida novamente.'};
+}
+function alternarUsuarioEquipeAdmin_(payload,sessao) {
+  if(!sessao||sessao.role!=='admin')throw new Error('Somente o administrador principal pode alterar acessos.');
+  var id=String(payload.id||''),active=payload.active===true;
+  if(!id)throw new Error('Usuário não identificado.');
+  var aba=abaGestao_(GESTAO.SHEETS.USERS),ultima=aba.getLastRow();
+  if(ultima<2)throw new Error('Não há usuários cadastrados.');
+  var rows=aba.getRange(2,1,ultima-1,GESTAO.USER_HEADERS.length).getValues();
+  for(var i=0;i<rows.length;i++)if(String(rows[i][0])===id) {
+    aba.getRange(i+2,6).setValue(active);
+    return {ok:true,message:active?'Acesso reativado.':'Acesso desativado.'};
+  }
+  throw new Error('Usuário não encontrado.');
+}
+function programarCatalogoAdmin_(payload,sessao) {
+  var id=String(payload.id||''),active=payload.active===true;
+  if(!CATALOGO_ITENS_FIXOS_.some(function(x){return x.id===id;}))throw new Error('Produto não encontrado no catálogo permitido.');
+  var data=new Date(String(payload.effectiveAt||''));
+  if(isNaN(data.getTime())||data.getTime()<Date.now()+60000||data.getTime()>Date.now()+90*86400000)throw new Error('Escolha uma data entre 1 minuto e 90 dias a partir de agora.');
+  abaGestao_(GESTAO.SHEETS.CATALOG_SCHEDULE).appendRow([criarIdUnico_('SCH-'),id,active,data,'',new Date(),limparCampo_(sessao&&sessao.name,80)||'Painel administrativo']);
+  return {ok:true,message:'Alteração programada. Ela será aplicada na primeira consulta ao catálogo após o horário escolhido.'};
+}
+function atualizarStatusEmLoteAdmin_(payload,sessao) {
+  var ids=Array.isArray(payload.orderIds)?payload.orderIds:[];
+  var status=String(payload.status||'');
+  if(!ids.length||ids.length>50)throw new Error('Selecione de 1 a 50 pedidos por operação.');
+  if(GESTAO.STATUSES.indexOf(status)<0)throw new Error('Status inválido.');
+  var atualizados=0,inalterados=0,erros=[];
+  ids.forEach(function(id) {
+    try {
+      var result=atualizarStatusPedidoAdmin_({orderId:String(id),status:status,note:'Atualização em lote pelo painel.'},sessao);
+      if(result.unchanged)inalterados++;else atualizados++;
+    } catch(e) {erros.push(String(id)+': '+limparCampo_(e&&e.message,100));}
+  });
+  return {ok:true,updated:atualizados,unchanged:inalterados,failed:erros.length,errors:erros.slice(0,10),
+    message:atualizados+' pedido(s) atualizado(s), '+inalterados+' sem alteração e '+erros.length+' com erro.'};
+}
+function criarPedidoManualAdmin_(payload,sessao) {
+  var origem=payload&&typeof payload==='object'?payload:{};
+  var cliente=origem.customer&&typeof origem.customer==='object'?origem.customer:{};
+  var orderId='TI-'+Utilities.formatDate(new Date(),'America/Bahia','yyMMdd')+'-'+Utilities.getUuid().replace(/-/g,'').slice(0,10).toUpperCase();
+  var reviewId=(Utilities.getUuid().replace(/-/g,'')+Utilities.getUuid().replace(/-/g,'')).slice(0,24).toUpperCase();
+  var bairro=limparCampo_(cliente.bairro,100),frete=taxaEntregaBairro_(bairro);
+  if(frete===null||!isFinite(frete))throw new Error('O bairro não possui taxa de entrega ativa cadastrada.');
+  var combos=Array.isArray(origem.combos)?origem.combos:[];
+  if(!combos.length)throw new Error('Adicione pelo menos um combo.');
+  var subtotal=0;
+  combos.forEach(function(item) {
+    var catalog=obterItemCatalogo_(String(item.comboId||''));
+    if(!catalog||catalog.tipo!=='COMBO'||catalog.ativo!==true)throw new Error('Um dos combos está indisponível.');
+    subtotal+=catalog.preco;
+  });
+  var dados={
+    orderId:orderId,reviewOrderId:reviewId,customer:cliente,
+    notificationsOptIn:origem.notificationsOptIn===true,payment:String(origem.payment||''),
+    changeFor:limparCampo_(origem.changeFor,40),observations:limparCampo_(origem.observations,500),
+    subtotal:arredondarDinheiro_(subtotal),shippingFee:frete,total:arredondarDinheiro_(subtotal+frete),
+    firstOrderFreeShipping:false,combos:combos,avulsas:[]
+  };
+  var pedido=validarPedidoPublico_(dados);
+  if(pedidoExistePorCodigoAvaliacao_(pedido.reviewId)||pedidoExistePorId_(pedido.orderId))throw new Error('Não foi possível gerar um código único para o pedido. Tente novamente.');
+  var agora=new Date(),status=STATUS_INICIAL_PEDIDO_;
+  abaGestao_(GESTAO.SHEETS.ORDERS).appendRow([
+    pedido.orderId,pedido.reviewId,agora,agora,status,protegerTextoPlanilha_(pedido.customer.name),
+    pedido.customer.phone,pedido.notificationsOptIn,pedido.customer.cep,protegerTextoPlanilha_(pedido.customer.rua),
+    protegerTextoPlanilha_(pedido.customer.numero),protegerTextoPlanilha_(pedido.customer.comp),
+    protegerTextoPlanilha_(pedido.customer.bairro),pedido.payment,protegerTextoPlanilha_(pedido.troco),
+    protegerTextoPlanilha_(pedido.observations),pedido.subtotal,pedido.shipping,pedido.total,pedido.deliveryDate,pedido.customer.cidade
+  ]);
+  var itemRows=pedido.items.map(function(item){return [pedido.orderId,item.kind,item.reference,item.name,item.flavorSummary,item.size,item.quantity,item.unitPrice,item.total,protegerTextoPlanilha_(item.obs)];});
+  if(itemRows.length) {
+    var sheet=abaGestao_(GESTAO.SHEETS.ITEMS);
+    sheet.getRange(sheet.getLastRow()+1,1,itemRows.length,GESTAO.ITEM_HEADERS.length).setValues(itemRows);
+  }
+  registrarOuAtualizarCliente_(pedido,agora);
+  abaGestao_(GESTAO.SHEETS.HISTORY).appendRow([criarIdUnico_('HIS-'),pedido.orderId,agora,'',status,'Pedido cadastrado manualmente pelo painel',limparCampo_(sessao&&sessao.name,80)||'Painel administrativo']);
+  return {ok:true,orderId:pedido.orderId,message:'Pedido manual registrado e incluído na fila de confirmação.'};
+}
+
+
+function aplicarProgramacoesCatalogoAutomaticas_() {
+  var lock=LockService.getScriptLock();
+  if(!lock.tryLock(10000))return 'Outra operação administrativa está em andamento.';
+  try {
+    var aba=garantirCatalogo_();
+    aplicarProgramacoesCatalogoPendentes_(aba);
+    return 'Programações de disponibilidade verificadas.';
+  } finally {
+    if(lock.hasLock())lock.releaseLock();
+  }
+}
+function configurarGatilhoProgramacaoCatalogo() {
+  var handler='aplicarProgramacoesCatalogoAutomaticas_';
+  ScriptApp.getProjectTriggers().forEach(function(trigger) {
+    if(trigger.getHandlerFunction()===handler)ScriptApp.deleteTrigger(trigger);
+  });
+  ScriptApp.newTrigger(handler).timeBased().everyMinutes(5).create();
+  return 'Gatilho configurado. O Apps Script verificará as programações a cada 5 minutos.';
 }
 
 function formatarDataPainel_(valor) {
@@ -1213,29 +1542,34 @@ function criarMensagemStatus_(pedido,status) {
 }
 
 function executarOperacaoAdmin_(params,tipo) {
-  var operationId=String(params.operationId||'');
-  var cache=CacheService.getScriptCache();
-  var cacheKey='temp-admin-op:'+operationId;
+  var operationId=String(params.operationId||''),cache=CacheService.getScriptCache(),cacheKey='temp-admin-op:'+operationId;
   try {
-    if(!/^[A-Fa-f0-9-]{20,50}$/.test(operationId)) throw new Error('Identificação da operação inválida.');
-    if(!validarSessaoAdmin_(params.token)) throw new Error('Sessão inválida ou expirada.');
-    var payload=JSON.parse(String(params.payload||'{}'));
-    var lock=LockService.getScriptLock();
+    if(!/^[A-Fa-f0-9-]{20,50}$/.test(operationId))throw new Error('Identificação da operação inválida.');
+    var sessao=obterSessaoAdmin_(params.token);
+    if(!sessao)throw new Error('Sessão inválida ou expirada.');
+    var capacidade=tipo==='status'?(sessao.role==='cozinha'?'kitchenStatus':sessao.role==='entrega'?'deliveryStatus':'orders'):
+      ({notification:'notifications',password:'team',catalog:'catalog',createStaff:'team',toggleStaff:'team',bulkStatus:'bulk',manualOrder:'manualOrder',scheduleCatalog:'schedule'}[tipo]||'adminOnly');
+    if(!permissaoAdmin_(sessao,capacidade))throw new Error('Seu perfil não tem permissão para esta operação.');
+    var payload=JSON.parse(String(params.payload||'{}')),lock=LockService.getScriptLock();
     lock.waitLock(10000);
     var resultado;
     try {
-      if(tipo==='status') resultado=atualizarStatusPedidoAdmin_(payload);
-      else if(tipo==='notification') resultado=marcarNotificacaoAdmin_(payload);
-      else if(tipo==='password') resultado=alterarSenhaAdmin_(payload);
-      else if(tipo==='catalog') resultado=atualizarCatalogoAdmin_(payload);
-    } finally {
-      if(lock.hasLock()) lock.releaseLock();
-    }
+      if(tipo==='status')resultado=atualizarStatusPedidoAdmin_(payload,sessao);
+      else if(tipo==='notification')resultado=marcarNotificacaoAdmin_(payload);
+      else if(tipo==='password')resultado=alterarSenhaAdmin_(payload);
+      else if(tipo==='catalog')resultado=atualizarCatalogoAdmin_(payload,sessao);
+      else if(tipo==='createStaff')resultado=criarUsuarioEquipeAdmin_(payload,sessao);
+      else if(tipo==='toggleStaff')resultado=alternarUsuarioEquipeAdmin_(payload,sessao);
+      else if(tipo==='bulkStatus')resultado=atualizarStatusEmLoteAdmin_(payload,sessao);
+      else if(tipo==='manualOrder')resultado=criarPedidoManualAdmin_(payload,sessao);
+      else if(tipo==='scheduleCatalog')resultado=programarCatalogoAdmin_(payload,sessao);
+      else throw new Error('Operação administrativa desconhecida.');
+    } finally {if(lock.hasLock())lock.releaseLock();}
     cache.put(cacheKey,JSON.stringify(resultado),300);
     return respostaTexto_(resultado);
   } catch(erro) {
-    var falha={ok:false,message:limparCampo_(erro && erro.message,180)||'Não foi possível concluir a operação.'};
-    try { cache.put(cacheKey,JSON.stringify(falha),300); } catch(ignorar) {}
+    var falha={ok:false,message:limparCampo_(erro&&erro.message,180)||'Não foi possível concluir a operação.'};
+    try{cache.put(cacheKey,JSON.stringify(falha),300);}catch(ignorar){}
     return respostaTexto_(falha);
   }
 }
@@ -1247,10 +1581,12 @@ function alterarSenhaAdmin_(payload) {
   return {ok:true,passwordChanged:true,message:'Senha alterada com sucesso. Faça login novamente com sua nova senha.'};
 }
 
-function atualizarStatusPedidoAdmin_(payload) {
+function atualizarStatusPedidoAdmin_(payload,sessao) {
   var orderId=limparCampo_(payload.orderId,60);
   var novoStatus=String(payload.status||'');
   if(GESTAO.STATUSES.indexOf(novoStatus)<0) throw new Error('Status inválido.');
+  if(sessao&&sessao.role==='cozinha'&&['Em preparação','Pronto para entrega'].indexOf(novoStatus)<0)throw new Error('O perfil Cozinha só pode avançar pedidos para preparação ou prontos.');
+  if(sessao&&sessao.role==='entrega'&&['Saiu para entrega','Entregue'].indexOf(novoStatus)<0)throw new Error('O perfil Entregas só pode atualizar a saída e a conclusão da entrega.');
   var local=linhaPedidoPorId_(orderId);
   if(!local) throw new Error('Pedido não encontrado.');
   var linha=local.row,aba=local.sheet;
@@ -1262,7 +1598,7 @@ function atualizarStatusPedidoAdmin_(payload) {
   aba.getRange(linha,5).setValue(novoStatus);
   var nota=limparCampo_(payload.note,300);
   abaGestao_(GESTAO.SHEETS.HISTORY).appendRow([
-    criarIdUnico_('HIS-'),orderId,agora,antigo,novoStatus,protegerTextoPlanilha_(nota),'Painel administrativo'
+    criarIdUnico_('HIS-'),orderId,agora,antigo,novoStatus,protegerTextoPlanilha_(nota),limparCampo_(sessao&&sessao.name,80)||'Painel administrativo'
   ]);
 
   var pedido={id:orderId,name:String(dados[5]||'')};

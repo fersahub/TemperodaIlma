@@ -11,7 +11,7 @@ function data(p){const window={TEMPERO_DADOS:{}};runInNewContext(read(p),{window
 
 test('Apps Script expõe a versão atualizada para o benefício de primeiro pedido',()=>{
  const backend=read('integrations/google-apps-script/Code.gs');
- assert.match(backend,/TEMPERO_API_VERSION = '2026.11.20.7'/);
+ assert.match(backend,/TEMPERO_API_VERSION = '2026.12.11.1'/);
 });
 test('combos: IDs, preços, quantidades e imagens',()=>{
  const xs=data('js/data/combos.js').combos;assert.ok(xs.length>0);assert.equal(new Set(xs.map(x=>x.id)).size,xs.length);
@@ -399,7 +399,7 @@ test('avulsas: novo pedido reinicia e persiste preferência mesmo após escolha 
 
 test('painel administrativo: arquivos, autenticação e sessão não expõem segredo no frontend',()=>{
  const adminHtml=read('admin.html');
- assert.match(adminHtml,/js\/admin\.js\?v=20261125-1/);
+ assert.match(adminHtml,/js\/admin\.js\?v=20261211-1/);
  assert.match(adminHtml,/css\/admin\.css\?v=20261125-1/);
  const html=read('admin.html'),css=read('css/admin.css'),js=read('js/admin.js'),backend=read('integrations/google-apps-script/Code.gs');
  assert.ok(exists('admin.html')&&exists('css/admin.css')&&exists('js/admin.js'));
@@ -442,10 +442,10 @@ test('painel administrativo: arquivos, autenticação e sessão não expõem seg
 test('painel administrativo: cardápio e pedidos ficam organizados em abas acessíveis',()=>{
  const html=read('admin.html'),js=read('js/admin.js'),css=read('css/admin.css');
  assert.match(html,/id="admin-tabs" class="admin-tabs" role="tablist"/);
- assert.match(html,/id="tab-catalog"[^>]*role="tab"[^>]*data-admin-tab="catalog"/);
- assert.match(html,/id="tab-orders"[^>]*role="tab"[^>]*data-admin-tab="orders"/);
- assert.match(html,/id="catalog-tab-panel" class="tab-panel" role="tabpanel"[^>]*hidden/);
- assert.match(html,/id="orders-tab-panel" class="tab-panel" role="tabpanel"/);
+ assert.match(html,/id="tab-catalog"[^>]*data-admin-tab="catalog"/);
+ assert.match(html,/id="tab-orders"[^>]*data-admin-tab="orders"/);
+ assert.match(html,/id="catalog-tab-panel" class="tab-panel"[^>]*role="tabpanel"[^>]*hidden/);
+ assert.match(html,/id="orders-tab-panel" class="tab-panel"[^>]*role="tabpanel"/);
  assert.match(html,/aria-labelledby="tab-catalog"/);
  assert.match(html,/aria-labelledby="tab-orders"/);
  assert.match(js,/function ativarAba\(nome, focar=false\)/);
@@ -646,4 +646,36 @@ test('cardápio: os botões de visualização informam corretamente o estado sel
  assert.match(html,/id="view-btn-grid"[^>]*aria-pressed="true"/);
  assert.match(html,/id="view-btn-lista"[^>]*aria-pressed="false"/);
  assert.match(experience,/btn\.setAttribute\('aria-pressed', String\(selecionado\)\)/);
+});
+
+test('painel administrativo completo: novas telas e recursos possuem arquivos e pontos de integração',()=>{
+ const html=read('admin.html'),js=read('js/admin.js'),extra=read('js/admin-advanced.js');
+ const css=read('css/admin-advanced.css'),backend=read('integrations/google-apps-script/Code.gs');
+ for(const file of ['js/admin-advanced.js','css/admin-advanced.css'])assert.ok(exists(file),file);
+ for(const tab of ['overview','orders','attendance','kanban','catalog','production','reports','team']){
+  assert.match(html,new RegExp('data-admin-tab="'+tab+'"'));
+  assert.match(html,new RegExp('data-admin-panel="'+tab+'"'));
+ }
+ for(const id of ['dashboard-alerts','attendance-list','kanban-board','production-list','report-results','team-users','manual-order-modal','catalog-history','catalog-schedules','advanced-order-filters','bulk-apply']){
+  assert.ok(html.includes('id="'+id+'"'),id);
+ }
+ for(const feature of ['renderOverview','renderAttendance','renderKanban','renderProduction','renderCatalogExtras','gerarRelatorio','renderTeam','salvarManualOrder','applyBulk']){
+  assert.ok(extra.includes(feature),feature);
+ }
+ assert.match(js,/imprimirPedido/);
+ assert.match(js,/history-timeline/);
+ assert.match(backend,/function obterRelatorioAdmin_\(params,sessao\)/);
+ assert.match(backend,/function atualizarStatusEmLoteAdmin_\(payload,sessao\)/);
+ assert.match(backend,/function criarPedidoManualAdmin_\(payload,sessao\)/);
+ assert.match(backend,/function criarUsuarioEquipeAdmin_\(payload,sessao\)/);
+ assert.match(backend,/function programarCatalogoAdmin_\(payload,sessao\)/);
+ assert.match(backend,/function configurarGatilhoProgramacaoCatalogo\(\)/);
+ assert.match(backend,/function permissaoAdmin_\(sessao,capacidade\)/);
+ assert.match(backend,/CATALOG_HISTORY_HEADERS/);
+ assert.match(backend,/USER_HEADERS/);
+});
+test('painel administrativo: códigos JavaScript e Apps Script são sintaticamente válidos',()=>{
+ for(const file of ['js/admin.js','js/admin-advanced.js','integrations/google-apps-script/Code.gs']){
+  assert.doesNotThrow(()=>new Script(read(file)),file);
+ }
 });

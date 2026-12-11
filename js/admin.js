@@ -9,7 +9,8 @@
   let toastTimer = null;
   let carregandoPainel = false;
   let refreshIntervalId = null;
-  let abaAtiva = 'orders';
+  let abaAtiva = 'overview';
+  let panelData = null;
 
   function escapar(value) {
     return String(value === null || value === undefined ? '' : value).replace(/[&<>"']/g, c => ({
@@ -69,7 +70,7 @@
         }
         throw new Error(detail || 'O Apps Script não confirmou a disponibilidade do serviço.');
       }
-      const versaoEsperada=health.service==='Tempero da Ilma API independente'?'2026.11.26.1':'2026.11.20.7';
+      const versaoEsperada=health.service==='Tempero da Ilma API independente'?'2026.11.26.1':'2026.12.11.1';
       if(health.apiVersion!==versaoEsperada) {
         throw new Error('A API respondeu com uma versão diferente da esperada ('+String(health.apiVersion||'sem versão')+'). Confira a publicação e a URL configurada no site.');
       }
@@ -98,10 +99,16 @@
       if(button){button.disabled=false;button.textContent='Testar conexão';}
     }
   }
-  async function gerarProvaHmac(password, nonce) {
+  async function gerarProvaHmac(password, nonce, chaveEquipe=false) {
     if(!window.crypto || !window.crypto.subtle) throw new Error('Este navegador não oferece criptografia segura. Abra o painel pelo endereço HTTPS.');
     const encoder=new TextEncoder();
-    const key=await crypto.subtle.importKey('raw',encoder.encode(password),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+    let material=encoder.encode(password);
+    if(chaveEquipe) {
+      const digest=await crypto.subtle.digest('SHA-256',material);
+      const hex=Array.from(new Uint8Array(digest)).map(value=>value.toString(16).padStart(2,'0')).join('');
+      material=encoder.encode(hex);
+    }
+    const key=await crypto.subtle.importKey('raw',material,{name:'HMAC',hash:'SHA-256'},false,['sign']);
     const signed=await crypto.subtle.sign('HMAC',key,encoder.encode(nonce));
     const bytes=new Uint8Array(signed);
     let binary=''; bytes.forEach(value=>binary+=String.fromCharCode(value));
@@ -111,30 +118,31 @@
     event.preventDefault();
     const button=$('login-button'), message=$('login-message');
     const password=$('admin-password').value;
+    const username=$('admin-username')?$('admin-username').value.trim().toLowerCase():'';
     message.textContent='';
-    if(password.length<8 || password.length>128 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password)){message.textContent='Use uma senha de 8 a 128 caracteres, incluindo letras e números.';return;}
+    if(password.length<8 || password.length>128 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password)){message.textContent='Use uma chave de 8 a 128 caracteres, incluindo letras e números.';return;}
+    if(username&&!/^[a-z0-9._-]{3,40}$/.test(username)){message.textContent='Informe o usuário cadastrado pela administração.';return;}
     button.disabled=true; button.textContent='Validando…';
     try {
-      const challenge=await jsonp('adminChallenge',{});
-      if(!challenge || challenge.ok !== true || !/^[A-Fa-f0-9]{64}$/.test(String(challenge.nonce || ''))) {
-        const motivo=String(challenge && challenge.message || '').trim();
+      const challenge=await jsonp('adminChallenge',{username:username});
+      if(!challenge || challenge.ok!==true || !/^[A-Fa-f0-9]{64}$/.test(String(challenge.nonce||''))) {
+        const motivo=String(challenge&&challenge.message||'').trim();
         if(/ação inválida|invalid action/i.test(motivo)) {
-          throw new Error('O Google Apps Script está respondendo, mas a implantação conectada ainda não reconhece a autenticação administrativa. Atualize o Code.gs no mesmo projeto e publique uma nova versão do App da Web.');
+          throw new Error('O Apps Script respondeu, mas não reconhece a autenticação administrativa. Atualize o Code.gs no mesmo projeto e publique uma nova versão da implantação existente.');
         }
-        if(motivo) throw new Error('O Google Apps Script recusou o início da autenticação: '+motivo);
-        throw new Error('O Google Apps Script respondeu sem fornecer o desafio de autenticação. Confira se o Code.gs atualizado foi publicado no mesmo endereço configurado no site.');
+        throw new Error(motivo||'O Apps Script não conseguiu iniciar o desafio de autenticação.');
       }
-      const proof=await gerarProvaHmac(password,challenge.nonce);
-      const auth=await jsonp('adminLogin',{nonce:challenge.nonce,proof});
-      if(!auth || !auth.ok || !auth.token) throw new Error(auth && auth.message || 'Acesso não autorizado.');
-      token=auth.token; sessionStorage.setItem('tempero_admin_token',token);
-      $('admin-password').value='';
+      const proof=await gerarProvaHmac(password,challenge.nonce,Boolean(username));
+      const auth=await jsonp('adminLogin',{nonce:challenge.nonce,proof,username:username});
+      if(!auth||!auth.ok||!auth.token)throw new Error(auth&&auth.message||'Usuário ou chave de acesso incorretos.');
+      token=auth.token;sessionStorage.setItem('tempero_admin_token',token);
+      $('admin-password').value='';if($('admin-username'))$('admin-username').value='';
       await carregarPainel();
     } catch(error) {
-      message.textContent=error.message || 'Não foi possível entrar.';
-      mostrarEstadoConexao(error.message || 'Falha ao autenticar.','error');
+      message.textContent=error.message||'Não foi possível entrar.';
+      mostrarEstadoConexao(error.message||'Falha ao autenticar.','error');
     } finally {
-      button.disabled=false; button.textContent='Entrar no painel';
+      button.disabled=false;button.textContent='Entrar no painel';
     }
   }
   async function carregarPainel(opcoes = {}) {
@@ -143,6 +151,7 @@
     try {
       const data=await jsonp('adminData',{token});
       if(!data || !data.ok) throw new Error(data && data.message || 'Sessão inválida.');
+      panelData=data;
       orders=Array.isArray(data.orders)?data.orders:[];
       statuses=Array.isArray(data.statuses)?data.statuses:[];
       catalog=Array.isArray(data.catalog)?data.catalog:[];
@@ -156,6 +165,7 @@
       const atualizadoEm = new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
       const indicador = $('last-updated');
       if(indicador) indicador.textContent=atualizadoEm;
+      window.dispatchEvent(new CustomEvent('admin:data-loaded',{detail:data}));
       return true;
     } catch(error) {
       if(/sessão|expirada|inválida/i.test(error.message)) sair();
@@ -167,16 +177,17 @@
   }
 
   function ativarAba(nome, focar=false) {
-    if(!['catalog','orders'].includes(nome)) return;
-    abaAtiva=nome;
     const botoes=Array.from(document.querySelectorAll('[data-admin-tab]'));
+    if(!botoes.some(botao=>botao.dataset.adminTab===nome))return;
+    abaAtiva=nome;
     botoes.forEach(botao=>{
       const selecionado=botao.dataset.adminTab===nome;
       botao.setAttribute('aria-selected',String(selecionado));
       botao.tabIndex=selecionado?0:-1;
     });
-    $('catalog-tab-panel').hidden=nome!=='catalog';
-    $('orders-tab-panel').hidden=nome!=='orders';
+    document.querySelectorAll('[data-admin-panel]').forEach(panel=>{
+      panel.hidden=panel.dataset.adminPanel!==nome;
+    });
     if(focar) {
       const ativo=botoes.find(botao=>botao.dataset.adminTab===nome);
       if(ativo)ativo.focus();
@@ -266,7 +277,7 @@
       $('orders-list').innerHTML='<div class="empty-state">Nenhum pedido encontrado para este filtro.</div>';return;
     }
     $('orders-list').innerHTML=filtered.map(o=>
-      '<article class="order-card">'+
+      '<article class="order-card" data-order-id="'+escapar(o.id)+'" data-created="'+escapar(o.createdAt||'')+'" data-neighborhood="'+escapar(o.neighborhood||'')+'" data-payment="'+escapar(o.payment||'')+'" data-total="'+Number(o.total||0)+'">'+
         '<div class="order-main"><strong>'+escapar(o.id)+'</strong><small>'+escapar(o.createdAt||'Data não informada')+'</small></div>'+
         '<div class="order-customer"><strong>'+escapar(o.name)+'</strong><small>'+escapar(o.neighborhood)+' · '+escapar(o.phone)+'</small></div>'+
         '<div class="order-value"><strong>'+moeda(o.total)+'</strong><small>'+escapar(o.payment)+'</small></div>'+
@@ -286,11 +297,13 @@
   function renderDetail() {
     const o=currentOrder;
     const address=[o.street,o.number,o.complement,o.neighborhood,o.city].filter(Boolean).join(', ');
+    const clientBox=(o.name||o.phone)?'<section class="detail-box"><h3>Cliente</h3>'+(o.name?'<p><strong>'+escapar(o.name)+'</strong></p>':'')+(o.phone?'<p>'+escapar(o.phone)+'</p>':'')+(Object.prototype.hasOwnProperty.call(o,'notificationsOptIn')?'<p>'+(o.notificationsOptIn?'Autorizou atualizações pelo WhatsApp':'Não autorizou notificações')+'</p>':'')+'</section>':'';
+    const deliveryBox=(o.street||o.neighborhood)?'<section class="detail-box"><h3>Entrega</h3><p>'+escapar(address)+'</p><p>CEP: '+escapar(o.cep||'—')+'</p><p>Data prevista: '+escapar(o.deliveryDate||'A confirmar')+'</p></section>':'';
     const items=(o.items||[]).map(item=>
       '<div class="item-line"><div><strong>'+escapar(item.kind==='Combo'?item.name:item.name+' ('+item.size+')')+'</strong>'+
       (item.kind==='Combo'?'<small>'+escapar(item.flavorSummary||'')+'</small>':'')+
       '<small>'+Number(item.quantity||0)+' unidade(s)'+(item.obs?' · '+escapar(item.obs):'')+'</small></div>'+
-      '<strong>'+moeda(item.total)+'</strong></div>'
+      (item.total!==undefined?'<strong>'+moeda(item.total)+'</strong>':'')+'</div>'
     ).join('') || '<p>Nenhum item detalhado foi encontrado.</p>';
     const statusOptions=statuses.map(s=>'<option value="'+escapar(s)+'" '+(s===o.status?'selected':'')+'>'+escapar(s)+'</option>').join('');
     let notice='';
@@ -308,14 +321,16 @@
     $('detail-title').textContent=o.id;
     $('order-detail').innerHTML=
       '<div class="detail-grid">'+
-        '<section class="detail-box"><h3>Cliente</h3><p><strong>'+escapar(o.name)+'</strong></p><p>'+escapar(o.phone)+'</p>'+
-          '<p>'+ (o.notificationsOptIn?'Autorizou atualizações pelo WhatsApp':'Não autorizou notificações')+'</p></section>'+
-        '<section class="detail-box"><h3>Entrega</h3><p>'+escapar(address)+'</p><p>CEP: '+escapar(o.cep||'—')+'</p><p>Data prevista: '+escapar(o.deliveryDate||'A confirmar')+'</p></section>'+
-        '<section class="detail-box"><h3>Pagamento</h3><p>'+escapar(o.payment)+'</p><p>Troco: '+escapar(o.changeFor||'Não informado')+'</p></section>'+
-        '<section class="detail-box"><h3>Resumo</h3><p>Subtotal: '+moeda(o.subtotal)+'</p><p>Frete: '+moeda(o.shipping)+'</p><p><strong>Total: '+moeda(o.total)+'</strong></p></section>'+
-        '<section class="detail-box full"><h3>Itens do pedido</h3>'+items+'<div class="detail-total">Total: '+moeda(o.total)+'</div></section>'+
+        clientBox+deliveryBox+
+        (Object.prototype.hasOwnProperty.call(o,'payment')?'<section class="detail-box"><h3>Pagamento</h3><p>'+escapar(o.payment)+'</p><p>Troco: '+escapar(o.changeFor||'Não informado')+'</p></section>':'')+
+        (Object.prototype.hasOwnProperty.call(o,'total')?'<section class="detail-box"><h3>Resumo</h3><p>Subtotal: '+moeda(o.subtotal)+'</p><p>Frete: '+moeda(o.shipping)+'</p><p><strong>Total: '+moeda(o.total)+'</strong></p></section>':'')+
+        '<section class="detail-box full"><h3>Itens do pedido</h3>'+items+(o.total!==undefined?'<div class="detail-total">Total: '+moeda(o.total)+'</div>':'')+'</section>'+
         '<section class="detail-box full"><h3>Observações do cliente</h3><p>'+escapar(o.observations||'Nenhuma observação.')+'</p></section>'+
       '</div>'+
+      ((panelData&&panelData.permissions&&panelData.permissions.print)?'<div class="detail-actions"><button class="button button-ghost" type="button" onclick="AdminPainel.imprimirPedido()">Imprimir pedido</button></div>':'')+
+      '<section class="detail-box full history-box"><h3>Histórico do pedido</h3><div class="history-timeline">'+
+        ((o.history||[]).map(function(h){return '<article class="history-entry"><strong>'+escapar(h.newStatus||'Registro')+'</strong><small>'+escapar(h.createdAt||'')+' · '+escapar(h.responsible||'Sistema')+'</small>'+(h.note?'<p>'+escapar(h.note)+'</p>':'')+'</article>';}).join('')||'<p>Sem alterações registradas.</p>')+
+      '</div></section>'+
       '<form class="status-form" id="status-form">'+
         '<strong>Atualizar andamento</strong>'+
         '<label for="new-status">Novo status</label><select id="new-status">'+statusOptions+'</select>'+
@@ -324,6 +339,16 @@
         '<p class="muted-note">Ao alterar o status, o sistema registra a mudança e prepara uma mensagem para o cliente. O envio não é automático.</p>'+
       '</form>'+notice;
     $('status-form').addEventListener('submit',salvarStatus);
+  }
+  function imprimirPedido() {
+    if(!currentOrder)return;
+    const o=currentOrder,escape=escapar;
+    const address=[o.street,o.number,o.complement,o.neighborhood,o.city].filter(Boolean).join(', ');
+    const items=(o.items||[]).map(item=>'<tr><td>'+escape(item.name)+(item.size?' · '+escape(item.size):'')+'</td><td>'+escape(item.flavorSummary||'')+(item.obs?'<br>Obs.: '+escape(item.obs):'')+'</td><td>'+Number(item.quantity||0)+'</td><td>'+moeda(item.total)+'</td></tr>').join('');
+    const win=window.open('','_blank');
+    if(!win){toast('O navegador bloqueou a janela de impressão. Permita pop-ups para este painel.');return;}
+    win.document.write('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Pedido '+escape(o.id)+'</title><style>body{font:14px Arial,sans-serif;margin:28px;color:#222}h1{font-size:20px}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{text-align:left;border-bottom:1px solid #ccc;padding:8px;vertical-align:top}.total{text-align:right;font-size:18px;font-weight:bold;margin-top:18px}.note{border:1px solid #bbb;padding:10px;margin-top:18px}</style><h1>Tempero da Ilma · '+escape(o.id)+'</h1><p><b>Cliente:</b> '+escape(o.name)+' · '+escape(o.phone)+'</p><p><b>Endereço:</b> '+escape(address)+'</p><p><b>Status:</b> '+escape(o.status)+' · <b>Entrega:</b> '+escape(o.deliveryDate||'A confirmar')+'</p><table><thead><tr><th>Produto</th><th>Sabores e observações</th><th>Qtd.</th><th>Subtotal</th></tr></thead><tbody>'+items+'</tbody></table><div class="total">Total: '+moeda(o.total)+'</div><div class="note"><b>Observações do cliente:</b><br>'+escape(o.observations||'Nenhuma')+'</div><script>window.onload=function(){window.print()}<\/script></html>');
+    win.document.close();
   }
   function fecharPedido() {
     $('order-modal').hidden=true; document.body.classList.remove('modal-open'); currentOrder=null;
@@ -418,7 +443,8 @@
     } finally { button.disabled=false;button.textContent='Salvar nova senha'; }
   }
   function sair() {
-    token='';sessionStorage.removeItem('tempero_admin_token');
+    token='';panelData=null;sessionStorage.removeItem('tempero_admin_token');
+    window.dispatchEvent(new CustomEvent('admin:logout'));
     $('dashboard-view').hidden=true;$('top-actions').hidden=true;$('login-view').hidden=false;
     fecharPedido();
   }
@@ -431,7 +457,7 @@
     refreshIntervalId=window.setInterval(()=>{
       if(!token || $('dashboard-view').hidden) return;
       // Não substituir o conteúdo de um pedido ou formulário enquanto estiver em uso.
-      if(!$('order-modal').hidden || !$('password-modal').hidden) return;
+      if(Array.from(document.querySelectorAll('.modal-backdrop')).some(modal=>!modal.hidden)) return;
       carregarPainel({silencioso:true});
     },60000);
   }
@@ -447,5 +473,5 @@
     iniciarAtualizacaoAutomatica();
     testarConexao();
   });
-  window.AdminPainel={abrirPedido,fecharPedido,atualizar,sair,copiarMensagem,abrirWhatsApp,abrirAlterarSenha,fecharAlterarSenha,testarConexao,salvarCatalogo};
+  window.AdminPainel={abrirPedido,fecharPedido,atualizar,sair,copiarMensagem,abrirWhatsApp,abrirAlterarSenha,fecharAlterarSenha,testarConexao,salvarCatalogo,imprimirPedido,ativarAba,getData:()=>panelData,postarAcao,carregarPainel};
 })();

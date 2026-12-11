@@ -247,3 +247,18 @@ O painel edita preços e ativa/desativa as opções comerciais já existentes. C
 O Service Worker usa o cache `tempero-v27-refresh-catalog-assets`. Navegações, scripts e estilos locais são atualizados pela rede sem reutilizar cópias antigas do cache HTTP; se o catálogo falhar, o checkout solicita uma nova tentativa antes de manter o bloqueio. O cache continua disponível como fallback offline, mas preços não confirmados nunca são usados para enviar um pedido.
 
 A consulta do catálogo recebe um parâmetro de atualização único a cada tentativa. Quando o checkout encontra uma resposta antiga ou uma falha temporária, oferece uma nova consulta; os preços só liberam o envio após validação atual no servidor.
+
+
+## Painel administrativo — versão 2026.12.11.1
+
+O painel foi ampliado para oito áreas: **Visão geral**, **Pedidos**, **Atendimento**, **Kanban**, **Cardápio**, **Produção**, **Relatórios** e **Equipe**. Os recursos incluem filtros avançados, histórico detalhado por pedido, impressão de comanda e mapa de produção, ações em lote, cadastro manual de pedido, histórico de preços, programação de disponibilidade, relatórios CSV e contas de equipe com perfis de acesso.
+
+O tutorial completo, com instruções de uso de cada tela, matriz de permissões, limitações conhecidas e checklist de publicação está em [docs/PAINEL-ADMINISTRATIVO-GUIA.md](docs/PAINEL-ADMINISTRATIVO-GUIA.md).
+
+### Atualização do backend necessária
+
+O frontend e o código Apps Script desta evolução exigem a versão de API **2026.12.11.1**. Depois de integrar a branch, copie o conteúdo atualizado de **integrations/google-apps-script/Code.gs** para o **mesmo projeto Apps Script já utilizado pelo Worker** e atualize a implantação existente por meio de **Implantar → Gerenciar implantações → Editar → Nova versão**. Preserve a execução como proprietário e o acesso público atualmente usados pelo proxy. Não crie outro Worker, projeto ou planilha.
+
+Após atualizar o script, execute uma única vez a função **configurarGatilhoProgramacaoCatalogo** no editor do Apps Script e autorize as permissões solicitadas. Ela configura a verificação periódica de programações do cardápio a cada cinco minutos. As novas abas administrativas são criadas na planilha central existente; a aba de avaliações é preservada.
+
+O arquivo **workers/tempero-api/src/index.js** não foi alterado: o Worker continua encaminhando as chamadas para o Apps Script configurado. Não altere a URL do Worker em **js/config/loja.js**.
