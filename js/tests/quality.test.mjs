@@ -675,7 +675,6 @@ test('painel administrativo completo: novas telas e recursos possuem arquivos e 
  assert.match(backend,/USER_HEADERS/);
 });
 test('painel administrativo: códigos JavaScript e Apps Script são sintaticamente válidos',()=>{
- const {Script}=require('node:vm');
  for(const file of ['js/admin.js','js/admin-advanced.js','integrations/google-apps-script/Code.gs']){
   assert.doesNotThrow(()=>new Script(read(file)),file);
  }
