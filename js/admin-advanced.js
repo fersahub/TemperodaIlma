@@ -99,8 +99,10 @@
     if(manual)manual.hidden=!canAccess('manualOrder');
     const staff=$('team-create-form');
     if(staff)staff.hidden=!canAccess('team');
-    const changePassword=document.querySelector('#top-actions [onclick*="abrirAlterarSenha"]');
+    const changePassword=$('admin-change-password');
     if(changePassword)changePassword.hidden=!isPrimaryAdmin;
+    const changeStaffKey=$('staff-change-key');
+    if(changeStaffKey)changeStaffKey.hidden=isPrimaryAdmin;
     const scheduleForm=$('catalog-schedule-form');
     if(scheduleForm)scheduleForm.hidden=!canAccess('schedule');
     const financeVisible=canAccess('reports');
@@ -295,15 +297,37 @@
     rows.push([],['Produto','Tamanho','Quantidade','Valor estimado']);(r.products||[]).forEach(x=>rows.push([x.name,x.size,x.quantity,x.total]));
     exportCsv('relatorio-tempero-ilma-'+r.from+'-'+r.to+'.csv',rows);
   }
+  function mostrarChaveEquipe(titulo,username,accessKey) {
+    const box=$('team-key-result');
+    if(!box)return;
+    box.hidden=false;
+    box.innerHTML='<strong>'+esc(titulo)+' · copie a chave agora</strong><p><b>Usuário:</b> '+esc(username)+'</p><code>'+esc(accessKey)+'</code><button class="button button-ghost" id="copy-team-key" type="button">Copiar chave</button><small>Por segurança, a chave não será exibida novamente após sair desta tela. A chave anterior já foi invalidada.</small>';
+    $('copy-team-key').addEventListener('click',()=>{
+      if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(accessKey).then(()=>toast('Chave copiada.')).catch(()=>toast('Selecione e copie a chave manualmente.'));
+      else toast('Selecione e copie a chave manualmente.');
+    });
+  }
   function renderTeam() {
     if(!data||!$('team-users'))return;
     const users=data.users||[];
-    $('team-users').innerHTML=users.length?'<div class="table-scroll"><table class="admin-table"><thead><tr><th>Nome</th><th>Usuário</th><th>Perfil</th><th>Status</th><th>Último acesso</th><th>Ação</th></tr></thead><tbody>'+users.map(u=>'<tr><td>'+esc(u.name)+'</td><td>'+esc(u.username)+'</td><td>'+esc(u.role)+'</td><td>'+(u.active?'Ativo':'Desativado')+'</td><td>'+esc(u.lastLogin||'—')+'</td><td><button class="button button-ghost" type="button" data-toggle-user="'+esc(u.id)+'" data-active="'+(!u.active)+'">'+(u.active?'Desativar':'Reativar')+'</button></td></tr>').join('')+'</tbody></table></div>':'<div class="empty-state">Nenhum acesso de equipe cadastrado.</div>';
+    $('team-users').innerHTML=users.length?'<div class="table-scroll"><table class="admin-table"><thead><tr><th>Nome</th><th>Usuário</th><th>Perfil</th><th>Status</th><th>Último acesso</th><th>Ações</th></tr></thead><tbody>'+users.map(u=>'<tr><td>'+esc(u.name)+'</td><td>'+esc(u.username)+'</td><td>'+esc(u.role)+'</td><td>'+(u.active?'Ativo':'Desativado')+'</td><td>'+esc(u.lastLogin||'—')+'</td><td><div class="team-user-actions"><button class="button button-ghost" type="button" data-reset-user="'+esc(u.id)+'" data-username="'+esc(u.username)+'">Redefinir chave</button><button class="button button-ghost" type="button" data-toggle-user="'+esc(u.id)+'" data-active="'+(!u.active)+'">'+(u.active?'Desativar':'Reativar')+'</button></div></td></tr>').join('')+'</tbody></table></div>':'<div class="empty-state">Nenhum acesso de equipe cadastrado.</div>';
     $('team-users').querySelectorAll('[data-toggle-user]').forEach(btn=>btn.addEventListener('click',async()=>{
       const active=btn.dataset.active==='true';
       if(!window.confirm((active?'Reativar':'Desativar')+' este acesso?'))return;
       try{await window.AdminPainel.postarAcao('adminToggleStaff',{id:btn.dataset.toggleUser,active});toast('Acesso atualizado.');await window.AdminPainel.carregarPainel({silencioso:true});}
       catch(error){toast(error.message||'Não foi possível atualizar o acesso.');}
+    }));
+    $('team-users').querySelectorAll('[data-reset-user]').forEach(btn=>btn.addEventListener('click',async()=>{
+      const username=btn.dataset.username;
+      if(!window.confirm('Gerar uma nova chave para '+username+'? A chave atual deixará de funcionar imediatamente.'))return;
+      btn.disabled=true;
+      try{
+        const result=await window.AdminPainel.postarAcao('adminResetStaffKey',{id:btn.dataset.resetUser});
+        mostrarChaveEquipe('Nova chave gerada',result.user&&result.user.username||username,result.accessKey);
+        toast(result.message||'Chave redefinida.');
+        await window.AdminPainel.carregarPainel({silencioso:true});
+      }catch(error){toast(error.message||'Não foi possível redefinir a chave.');}
+      finally{btn.disabled=false;}
     }));
   }
   function renderManualOrderOptions() {
@@ -399,9 +423,7 @@
       event.preventDefault();
       try{
         const result=await window.AdminPainel.postarAcao('adminCreateStaff',{name:$('team-name').value.trim(),username:$('team-username').value.trim().toLowerCase(),role:$('team-role').value});
-        $('team-key-result').hidden=false;
-        $('team-key-result').innerHTML='<strong>Acesso criado · copie a chave agora</strong><p><b>Usuário:</b> '+esc(result.user.username)+'</p><code>'+esc(result.accessKey)+'</code><button class="button button-ghost" id="copy-team-key" type="button">Copiar chave</button><small>Por segurança, a chave não será exibida novamente após sair desta tela.</small>';
-        $('copy-team-key').addEventListener('click',()=>navigator.clipboard.writeText(result.accessKey).then(()=>toast('Chave copiada.')).catch(()=>toast('Selecione e copie a chave manualmente.')));
+        mostrarChaveEquipe('Acesso criado',result.user.username,result.accessKey);
         $('team-create-form').reset();await window.AdminPainel.carregarPainel({silencioso:true});
       }catch(error){toast(error.message||'Não foi possível criar o acesso.');}
     });
