@@ -297,7 +297,7 @@
       '<div class="item-line"><div><strong>'+escapar(item.kind==='Combo'?item.name:item.name+' ('+item.size+')')+'</strong>'+
       (item.kind==='Combo'?'<small>'+escapar(item.flavorSummary||'')+'</small>':'')+
       '<small>'+Number(item.quantity||0)+' unidade(s)'+(item.obs?' · '+escapar(item.obs):'')+'</small></div>'+
-      '<strong>'+moeda(item.total)+'</strong></div>'
+      (item.total!==undefined?'<strong>'+moeda(item.total)+'</strong>':'')+'</div>'
     ).join('') || '<p>Nenhum item detalhado foi encontrado.</p>';
     const statusOptions=statuses.map(s=>'<option value="'+escapar(s)+'" '+(s===o.status?'selected':'')+'>'+escapar(s)+'</option>').join('');
     let notice='';
@@ -320,7 +320,7 @@
         '<section class="detail-box"><h3>Entrega</h3><p>'+escapar(address)+'</p><p>CEP: '+escapar(o.cep||'—')+'</p><p>Data prevista: '+escapar(o.deliveryDate||'A confirmar')+'</p></section>'+
         (Object.prototype.hasOwnProperty.call(o,'payment')?'<section class="detail-box"><h3>Pagamento</h3><p>'+escapar(o.payment)+'</p><p>Troco: '+escapar(o.changeFor||'Não informado')+'</p></section>':'')+
         (Object.prototype.hasOwnProperty.call(o,'total')?'<section class="detail-box"><h3>Resumo</h3><p>Subtotal: '+moeda(o.subtotal)+'</p><p>Frete: '+moeda(o.shipping)+'</p><p><strong>Total: '+moeda(o.total)+'</strong></p></section>':'')+
-        '<section class="detail-box full"><h3>Itens do pedido</h3>'+items+'<div class="detail-total">Total: '+moeda(o.total)+'</div></section>'+
+        '<section class="detail-box full"><h3>Itens do pedido</h3>'+items+(o.total!==undefined?'<div class="detail-total">Total: '+moeda(o.total)+'</div>':'')+'</section>'+
         '<section class="detail-box full"><h3>Observações do cliente</h3><p>'+escapar(o.observations||'Nenhuma observação.')+'</p></section>'+
       '</div>'+
       ((panelData&&panelData.permissions&&panelData.permissions.print)?'<div class="detail-actions"><button class="button button-ghost" type="button" onclick="AdminPainel.imprimirPedido()">Imprimir pedido</button></div>':'')+
