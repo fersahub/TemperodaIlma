@@ -64,6 +64,8 @@
     if(changePassword)changePassword.hidden=data.role!=='admin';
     const scheduleForm=$('catalog-schedule-form');
     if(scheduleForm)scheduleForm.hidden=p.schedule!==true;
+    const financeVisible=p.reports===true;
+    ['stat-order-value-card','stat-ticket-card'].forEach(id=>{const el=$(id);if(el)el.hidden=!financeVisible;});
   }
   function renderOverview() {
     if(!data)return;
