@@ -1,7 +1,7 @@
 (() => {
   const API = window.TEMPERO_CONFIG && window.TEMPERO_CONFIG.avaliacoes && window.TEMPERO_CONFIG.avaliacoes.apiUrl;
   const $ = id => document.getElementById(id);
-  let token = sessionStorage.getItem('tempero_admin_token') || '';
+  let token = localStorage.getItem('tempero_admin_token') || sessionStorage.getItem('tempero_admin_token') || '';
   let orders = [];
   let statuses = [];
   let catalog = [];
@@ -135,9 +135,11 @@
       const proof=await gerarProvaHmac(password,challenge.nonce,Boolean(username));
       const auth=await jsonp('adminLogin',{nonce:challenge.nonce,proof,username:username});
       if(!auth||!auth.ok||!auth.token)throw new Error(auth&&auth.message||'Usuário ou chave de acesso incorretos.');
-      token=auth.token;sessionStorage.setItem('tempero_admin_token',token);
+      token=auth.token;localStorage.setItem('tempero_admin_token',token);sessionStorage.removeItem('tempero_admin_token');
       $('admin-password').value='';if($('admin-username'))$('admin-username').value='';
-      await carregarPainel();
+      mostrarCarregamentoLogin();
+      const carregou=await carregarPainel({boasVindas:true});
+      if(!carregou) ocultarCarregamentoLogin();
     } catch(error) {
       message.textContent=error.message||'Não foi possível entrar.';
       mostrarEstadoConexao(error.message||'Falha ao autenticar.','error');
@@ -166,10 +168,10 @@
       const indicador = $('last-updated');
       if(indicador) indicador.textContent=atualizadoEm;
       window.dispatchEvent(new CustomEvent('admin:data-loaded',{detail:data}));
+      if(opcoes.boasVindas) await concluirBoasVindas(data);
       return true;
     } catch(error) {
-      if(/sessão|expirada|inválida/i.test(error.message)) sair();
-      else if(!opcoes.silencioso) toast(error.message || 'Não foi possível carregar os pedidos.');
+      if(!opcoes.silencioso) toast(error.message || 'Não foi possível carregar os pedidos.');
       return false;
     } finally {
       carregandoPainel = false;
@@ -511,7 +513,7 @@
   }
   function sair() {
     fecharAlterarChaveEquipe();
-    token='';panelData=null;sessionStorage.removeItem('tempero_admin_token');
+    token='';panelData=null;localStorage.removeItem('tempero_admin_token');sessionStorage.removeItem('tempero_admin_token');
     window.dispatchEvent(new CustomEvent('admin:logout'));
     $('dashboard-view').hidden=true;$('top-actions').hidden=true;$('login-view').hidden=false;
     fecharPedido();
@@ -530,6 +532,41 @@
     },60000);
   }
 
+
+  let loginLoadingTimer=null;
+  function garantirTelaCarregamento() {
+    let overlay=$('admin-login-loading');
+    if(overlay)return overlay;
+    overlay=document.createElement('div');overlay.id='admin-login-loading';overlay.className='admin-login-loading';
+    overlay.setAttribute('role','status');overlay.setAttribute('aria-live','polite');
+    overlay.innerHTML='<div class="admin-login-loading-card"><div class="admin-login-spinner" aria-hidden="true"></div><p class="admin-login-loading-kicker">TEMPERO DA ILMA</p><h2 id="admin-login-loading-title">Preparando seu painel…</h2><p id="admin-login-loading-subtitle">Estamos organizando suas informações.</p></div>';
+    document.body.appendChild(overlay);return overlay;
+  }
+  function mostrarCarregamentoLogin() {
+    const overlay=garantirTelaCarregamento();
+    const title=$('admin-login-loading-title'),subtitle=$('admin-login-loading-subtitle');
+    if(title)title.textContent='Preparando seu painel…';
+    if(subtitle)subtitle.textContent='Estamos organizando suas informações.';
+    overlay.classList.add('is-visible');
+    if(loginLoadingTimer)clearTimeout(loginLoadingTimer);
+  }
+  async function concluirBoasVindas(data) {
+    const user=data&&data.user&&typeof data.user==='object'?data.user:{};
+    const candidates=[user.name,user.nome,user.displayName,user.fullName,user.username,data&&data.name,data&&data.username];
+    let fullName=String(candidates.find(value=>typeof value==='string'&&value.trim())||'').trim();
+    if(!fullName)fullName='Administrador';
+    const firstName=fullName.split(/\\s+/)[0];
+    const title=$('admin-login-loading-title'),subtitle=$('admin-login-loading-subtitle');
+    if(title)title.textContent='Bem-vindo, '+firstName+'!';
+    if(subtitle)subtitle.textContent='Seu painel está pronto.';
+    await new Promise(resolve=>{loginLoadingTimer=setTimeout(resolve,1150);});
+    ocultarCarregamentoLogin();
+  }
+  function ocultarCarregamentoLogin() {
+    const overlay=$('admin-login-loading');if(!overlay)return;
+    overlay.classList.remove('is-visible');
+  }
+
   document.addEventListener('DOMContentLoaded',async()=>{
     iniciarAbas();
     $('login-form').addEventListener('submit',entrar);
@@ -540,7 +577,14 @@
     $('setup-password-open').addEventListener('click',abrirConfigurarSenha);
     $('setup-password-form').addEventListener('submit',salvarSenhaInicial);
     $('api-test-button').addEventListener('click',testarConexao);
-    if(token) await carregarPainel();
+    if(token) {
+      const recuperou=await carregarPainel();
+      if(!recuperou) {
+        // Mantém a credencial local em falhas temporárias; só o botão Sair encerra a sessão no navegador.
+        $('login-view').hidden=false;
+        $('login-message').textContent='Não foi possível restaurar a sessão agora. Tente atualizar novamente ou entre outra vez se a sessão tiver expirado no servidor.';
+      }
+    }
     iniciarAtualizacaoAutomatica();
     testarConexao();
   });
