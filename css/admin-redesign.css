@@ -242,3 +242,15 @@ input:focus,select:focus,textarea:focus{
   html{scroll-behavior:auto}
   *,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+/* Cadastro/redefinição de senha com autorização de uso único */
+.setup-password-steps{
+  margin:12px 0 18px;padding:13px 16px 13px 34px;
+  border:1px solid #e5ebe2;border-radius:11px;
+  background:#f6f8f2;color:#647267;
+  font-size:11px;line-height:1.65;
+}
+.setup-password-steps li{padding:3px 0 3px 3px}
+.setup-password-steps strong{color:#345b42;overflow-wrap:anywhere}
+#setup-password-modal .password-card{max-height:min(92vh,850px);overflow:auto}
+#setup-password-open{margin-top:9px}
+#setup-password-open:hover{background:#f4f7f1;border-color:#c5d3c2}
