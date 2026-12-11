@@ -293,6 +293,8 @@
   function renderDetail() {
     const o=currentOrder;
     const address=[o.street,o.number,o.complement,o.neighborhood,o.city].filter(Boolean).join(', ');
+    const clientBox=(o.name||o.phone)?'<section class="detail-box"><h3>Cliente</h3>'+(o.name?'<p><strong>'+escapar(o.name)+'</strong></p>':'')+(o.phone?'<p>'+escapar(o.phone)+'</p>':'')+(Object.prototype.hasOwnProperty.call(o,'notificationsOptIn')?'<p>'+(o.notificationsOptIn?'Autorizou atualizações pelo WhatsApp':'Não autorizou notificações')+'</p>':'')+'</section>':'';
+    const deliveryBox=(o.street||o.neighborhood)?'<section class="detail-box"><h3>Entrega</h3><p>'+escapar(address)+'</p><p>CEP: '+escapar(o.cep||'—')+'</p><p>Data prevista: '+escapar(o.deliveryDate||'A confirmar')+'</p></section>':'';
     const items=(o.items||[]).map(item=>
       '<div class="item-line"><div><strong>'+escapar(item.kind==='Combo'?item.name:item.name+' ('+item.size+')')+'</strong>'+
       (item.kind==='Combo'?'<small>'+escapar(item.flavorSummary||'')+'</small>':'')+
@@ -315,9 +317,7 @@
     $('detail-title').textContent=o.id;
     $('order-detail').innerHTML=
       '<div class="detail-grid">'+
-        '<section class="detail-box"><h3>Cliente</h3><p><strong>'+escapar(o.name)+'</strong></p><p>'+escapar(o.phone)+'</p>'+
-          '<p>'+ (o.notificationsOptIn?'Autorizou atualizações pelo WhatsApp':'Não autorizou notificações')+'</p></section>'+
-        '<section class="detail-box"><h3>Entrega</h3><p>'+escapar(address)+'</p><p>CEP: '+escapar(o.cep||'—')+'</p><p>Data prevista: '+escapar(o.deliveryDate||'A confirmar')+'</p></section>'+
+        clientBox+deliveryBox+
         (Object.prototype.hasOwnProperty.call(o,'payment')?'<section class="detail-box"><h3>Pagamento</h3><p>'+escapar(o.payment)+'</p><p>Troco: '+escapar(o.changeFor||'Não informado')+'</p></section>':'')+
         (Object.prototype.hasOwnProperty.call(o,'total')?'<section class="detail-box"><h3>Resumo</h3><p>Subtotal: '+moeda(o.subtotal)+'</p><p>Frete: '+moeda(o.shipping)+'</p><p><strong>Total: '+moeda(o.total)+'</strong></p></section>':'')+
         '<section class="detail-box full"><h3>Itens do pedido</h3>'+items+(o.total!==undefined?'<div class="detail-total">Total: '+moeda(o.total)+'</div>':'')+'</section>'+
