@@ -1294,6 +1294,11 @@ function obterDadosPainelAdmin_(sessao) {
     } else somar(name,qty);
     if(obs)observacoesProducao.push({orderId:orderId,note:obs});
   });
+  allRows.forEach(function(r){
+    var st=String(r[4]||''),obs=String(r[15]||'');
+    if(obs&&['Pedido confirmado','Em preparação','Pronto para entrega'].indexOf(st)>=0)
+      observacoesProducao.push({orderId:String(r[0]),note:'Observação do pedido: '+obs});
+  });
   var producao=Object.keys(itensProducao).map(function(k){return itensProducao[k];})
     .sort(function(a,b){return a.name.localeCompare(b.name,'pt-BR');});
   var perms=['dashboard','orders','attendance','kanban','production','reports','catalog','history','print','bulk','manualOrder','schedule','notifications','team'];
@@ -1384,11 +1389,15 @@ function aplicarProgramacoesCatalogoPendentes_(abaCatalogo) {
   if(!agenda||agenda.getLastRow()<2)return;
   var ultima=agenda.getLastRow(),rows=agenda.getRange(2,1,ultima-1,GESTAO.CATALOG_SCHEDULE_HEADERS.length).getValues();
   var agora=new Date(),catalogRows=abaCatalogo.getLastRow()>=2?abaCatalogo.getRange(2,1,abaCatalogo.getLastRow()-1,GESTAO.CATALOG_HEADERS.length).getValues():[];
+  var pendentes=[];
   rows.forEach(function(r,i) {
     if(r[4])return;
     var data=r[3] instanceof Date?r[3]:new Date(r[3]);
-    if(isNaN(data.getTime())||data.getTime()>agora.getTime())return;
-    var id=String(r[1]||''),active=r[2]===true,linha=-1;
+    if(!isNaN(data.getTime())&&data.getTime()<=agora.getTime())pendentes.push({row:r,index:i,date:data});
+  });
+  pendentes.sort(function(a,b){return a.date.getTime()-b.date.getTime();});
+  pendentes.forEach(function(item) {
+    var r=item.row,id=String(r[1]||''),active=r[2]===true,linha=-1;
     for(var j=0;j<catalogRows.length;j++)if(String(catalogRows[j][0])===id){linha=j+2;break;}
     if(linha>=2) {
       var anterior=abaCatalogo.getRange(linha,7,1,3).getValues()[0];
@@ -1397,7 +1406,7 @@ function aplicarProgramacoesCatalogoPendentes_(abaCatalogo) {
         abaGestao_(GESTAO.SHEETS.CATALOG_HISTORY).appendRow([criarIdUnico_('CAT-'),id,agora,Number(anterior[0]||0),Number(anterior[0]||0),anterior[1]===true,active,String(r[6]||'Programação automática')]);
       }
     }
-    agenda.getRange(i+2,5).setValue(agora);
+    agenda.getRange(item.index+2,5).setValue(agora);
   });
 }
 function criarUsuarioEquipeAdmin_(payload,sessao) {
