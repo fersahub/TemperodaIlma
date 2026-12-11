@@ -1298,6 +1298,7 @@ function obterDadosPainelAdmin_(sessao) {
     .sort(function(a,b){return a.name.localeCompare(b.name,'pt-BR');});
   var perms=['dashboard','orders','attendance','kanban','production','reports','catalog','history','print','bulk','manualOrder','schedule','notifications','team'];
   var permissions={};perms.forEach(function(p){permissions[p]=permissaoAdmin_(sessao,p);});
+  permissions.overview=permissions.dashboard===true;
   if(sessao.role==='cozinha') {
     orders=orders.filter(function(o){return ['Pedido confirmado','Em preparação','Pronto para entrega'].indexOf(o.status)>=0;})
       .map(function(o){return {id:o.id,createdAt:o.createdAt,status:o.status,items:o.items,observations:o.observations,history:o.history};});
