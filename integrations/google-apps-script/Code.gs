@@ -1488,6 +1488,7 @@ function criarUsuarioEquipeAdmin_(payload,sessao) {
   var papeis=['gerente','atendimento','cozinha','entrega','cardapio'];
   if(!nome)throw new Error('Informe o nome do usuário.');
   if(!/^[a-z0-9._-]{3,40}$/.test(username))throw new Error('O usuário deve ter de 3 a 40 caracteres: letras, números, ponto, hífen ou sublinhado.');
+  if(username==='admin')throw new Error('O usuário "admin" é reservado para o administrador principal. Escolha outro identificador.');
   if(papeis.indexOf(perfil)<0)throw new Error('Selecione um perfil de acesso válido.');
   if(buscarUsuarioEquipe_(username))throw new Error('Já existe um usuário com este identificador.');
   var chave=Utilities.getUuid().replace(/-/g,'')+Utilities.getUuid().replace(/-/g,'');
