@@ -11,7 +11,7 @@ function data(p){const window={TEMPERO_DADOS:{}};runInNewContext(read(p),{window
 
 test('Apps Script expõe a versão atualizada para o benefício de primeiro pedido',()=>{
  const backend=read('integrations/google-apps-script/Code.gs');
- assert.match(backend,/TEMPERO_API_VERSION = '2026.12.11.1'/);
+ assert.match(backend,/TEMPERO_API_VERSION = '2026.12.11.2'/);
 });
 test('combos: IDs, preços, quantidades e imagens',()=>{
  const xs=data('js/data/combos.js').combos;assert.ok(xs.length>0);assert.equal(new Set(xs.map(x=>x.id)).size,xs.length);
@@ -692,8 +692,27 @@ test('painel administrativo: navegação resiliente e identidade visual responsi
  assert.match(extra,/admin-access-warning/);
  assert.match(extra,/tab\.hidden=false/);
  assert.ok(exists('admin/index.html'));
- assert.match(html,/css\/admin-redesign\.css\?v=20261211-1/);
+ assert.match(html,/css\/admin-redesign\.css\?v=20261211-2/);
  assert.match(html,/js\/admin-advanced\.js\?v=20261211-4/);
  assert.match(css,/@keyframes ti-rise/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
+});
+test('painel administrativo: cadastro e redefinição de senha usam código temporário de uso único',()=>{
+ const html=read('admin.html'),js=read('js/admin.js'),backend=read('integrations/google-apps-script/Code.gs');
+ assert.match(html,/id="setup-password-open"/);
+ assert.match(html,/id="setup-password-modal"/);
+ assert.match(html,/id="setup-admin-code"/);
+ assert.match(html,/gerarCodigoConfiguracaoSenhaPainel/);
+ assert.match(html,/js\/admin\.js\?v=20261211-2/);
+ assert.match(js,/function abrirConfigurarSenha\(\)/);
+ assert.match(js,/async function salvarSenhaInicial\(event\)/);
+ assert.match(js,/action:'adminSetupPassword'/);
+ assert.match(js,/jsonp\('adminOperation',\{operationId\}\)/);
+ assert.match(js,/2026\.12\.11\.2/);
+ assert.match(backend,/function gerarCodigoConfiguracaoSenhaPainel\(\)/);
+ assert.match(backend,/Date\.now\(\)\+10\*60\*1000/);
+ assert.match(backend,/hashChaveEquipe_\(codigo\)/);
+ assert.match(backend,/action === 'adminSetupPassword'/);
+ assert.match(backend,/props\.deleteProperty\(GESTAO\.ADMIN_SETUP_CODE_HASH_PROPERTY\)/);
+ assert.match(backend,/resultado\.passwordSetup === true/);
 });
