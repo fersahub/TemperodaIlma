@@ -83,7 +83,7 @@ test('backend Apps Script: JSONP somente leitura, validação, deduplicação e 
  assert.match(backend,/CONFIG\.STATUS_PUBLICADO/);
  assert.match(backend,/SABORES_PERMITIDOS/);
  assert.match(backend,/callback.*A-Za-z0-9_/s);
- assert.match(read('sw.js'),/tempero-v29-retry-nao-bloqueia-prepedido/);
+ assert.match(read('sw.js'),/tempero-v30-layout-grade-lista/);
 });
 
 test('página offline está incluída no cache',()=>{assert.ok(exists('offline.html'));assert.match(read('sw.js'),/\.\/offline\.html/);});
@@ -275,7 +275,7 @@ test('avulsas oferecem Sim/Não, iniciam recolhidas e podem ser reabertas pelo c
  assert.ok(html.includes('Não vendemos pedidos somente de 1 ou 2 marmitas'));
  assert.ok(avulsas.includes('if (!temComboNoCarrinho()) return null'));
  assert.ok(avulsas.includes('disabled'));
- assert.ok(read('sw.js').includes('tempero-v29-retry-nao-bloqueia-prepedido'));
+ assert.ok(read('sw.js').includes('tempero-v30-layout-grade-lista'));
 });
 
 test('avulsas: Não oculta a área, Sim expande e o atalho do cardápio reabre',()=>{
@@ -517,7 +517,7 @@ test('modal de avaliação participa da pilha de modais',()=>{
 });
 test('service worker não armazena painel administrativo no cache público e renova arquivos do app',()=>{
  const sw=read('sw.js');
- assert.match(sw,/tempero-v29-retry-nao-bloqueia-prepedido/);
+ assert.match(sw,/tempero-v30-layout-grade-lista/);
  assert.match(sw,/const paginaAdmin = url\.pathname\.endsWith\('\/admin\.html'\)/);
  assert.match(sw,/response\.ok && !paginaAdmin/);
  assert.match(sw,/if \(paginaAdmin\) return new Response/);
@@ -585,7 +585,7 @@ test('contingência: permite pré-pedido pelo WhatsApp sem confirmar preços ou 
  assert.match(html,/js\/services\/pix\.js\?v=20261125-5/);
  assert.match(html,/js\/modules\/pedidos\.js\?v=20261125-5/);
  assert.match(html,/js\/modules\/checkout\.js\?v=20261125-5/);
- assert.match(sw,/tempero-v29-retry-nao-bloqueia-prepedido/);
+ assert.match(sw,/tempero-v30-layout-grade-lista/);
  assert.match(sw,/js\/modules\/pedidos\.js\?v=20261125-5/);
  assert.match(sw,/js\/modules\/checkout\.js\?v=20261125-5/);
  assert.match(read('js/modules/catalogo.js'),/callback,_:String\(Date\.now\(\)\)/);
@@ -599,4 +599,51 @@ test('catálogo público atualiza preços e disponibilidade automaticamente a ca
  assert.match(catalog,/cartAvulsas\.length>0/);
  assert.match(catalog,/if\(catalogoEmAtualizacao\)return/);
  assert.match(app,/iniciarAtualizacaoAutomaticaCatalogo\(\)/);
+});
+
+
+test('cardápio: grade e lista têm estruturas visuais distintas',()=>{
+ const sandbox={
+  modoExibicaoPratos:'grid',
+  currentFlavorSearch:'',
+  currentFlavorFilter:'Todos',
+  availableFlavors:[{id:'f1',name:'Panqueca',desc:'Frango desfiado com molho caseiro.',tag:'Tradicional',img:'assets/pratos/panqueca.webp',emBreve:false,disponivel:true}],
+  normalizarTexto:value=>String(value||'').toLowerCase(),
+  atualizarContadorFavoritos:()=>{},
+  pratoEstaFavoritado:()=>false,
+  escapeHtml:value=>String(value??''),
+  htmlResumoAvaliacaoSabor:()=>'<span>Sem avaliações</span>',
+  tamanhosDisponiveisAvulsa:()=>[],
+  document:{
+   grid:null,
+   getElementById(){return this.grid;},
+   createElement(){return {className:'',innerHTML:''};}
+  }
+ };
+ runInNewContext(read('js/modules/cardapio.js'),sandbox);
+ const grid={innerHTML:'',className:'',children:[],appendChild(item){this.children.push(item);}};
+ sandbox.document.grid=grid;
+ sandbox.renderFlavorsDisplay();
+ const gradeCard=grid.children[0];
+ assert.match(grid.className,/flavors-display-grid--grid/);
+ assert.match(gradeCard.className,/flavor-card--grid/);
+ assert.match(gradeCard.innerHTML,/flavor-card__media/);
+ assert.match(gradeCard.innerHTML,/flavor-card__image/);
+
+ sandbox.modoExibicaoPratos='lista';
+ grid.innerHTML='';
+ grid.children=[];
+ sandbox.renderFlavorsDisplay();
+ const listaCard=grid.children[0];
+ assert.match(grid.className,/flavors-display-grid--list/);
+ assert.match(listaCard.className,/flavor-card--list/);
+ assert.match(listaCard.innerHTML,/flavor-card__layout/);
+ assert.doesNotMatch(listaCard.innerHTML,/flavor-card__media/);
+});
+
+test('cardápio: os botões de visualização informam corretamente o estado selecionado',()=>{
+ const html=read('index.html'),experience=read('js/modules/experiencia.js');
+ assert.match(html,/id="view-btn-grid"[^>]*aria-pressed="true"/);
+ assert.match(html,/id="view-btn-lista"[^>]*aria-pressed="false"/);
+ assert.match(experience,/btn\.setAttribute\('aria-pressed', String\(selecionado\)\)/);
 });

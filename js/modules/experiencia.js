@@ -170,16 +170,18 @@
         }
 
         function mudarModoExibicao(modo) {
+            if (modo !== 'grid' && modo !== 'lista') return;
             modoExibicaoPratos = modo;
+
             document.querySelectorAll('.view-btn').forEach(btn => {
-                btn.classList.remove('bg-white', 'text-stone-800', 'shadow-sm');
-                btn.classList.add('text-stone-600');
+                const selecionado = btn.id === 'view-btn-' + modo;
+                btn.classList.toggle('bg-white', selecionado);
+                btn.classList.toggle('text-stone-800', selecionado);
+                btn.classList.toggle('shadow-sm', selecionado);
+                btn.classList.toggle('text-stone-600', !selecionado);
+                btn.setAttribute('aria-pressed', String(selecionado));
             });
-            const ativo = document.getElementById('view-btn-' + modo);
-            if (ativo) {
-                ativo.classList.add('bg-white', 'text-stone-800', 'shadow-sm');
-                ativo.classList.remove('text-stone-600');
-            }
+
             renderFlavorsDisplay();
         }
 

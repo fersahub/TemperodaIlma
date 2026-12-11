@@ -2,8 +2,13 @@
 function renderFlavorsDisplay() {
     const grid = document.getElementById('flavors-display-grid');
     if (!grid) return;
+
+    const modoLista = modoExibicaoPratos === 'lista';
+    grid.className = modoLista
+        ? 'flavors-display-grid flavors-display-grid--list'
+        : 'flavors-display-grid flavors-display-grid--grid';
     grid.innerHTML = '';
-    grid.className = modoExibicaoPratos === 'lista' ? 'space-y-2' : 'grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4';
+
     if (typeof atualizarContadorFavoritos === 'function') atualizarContadorFavoritos();
 
     const palavras = normalizarTexto(currentFlavorSearch).split(/\s+/).filter(Boolean);
@@ -21,14 +26,14 @@ function renderFlavorsDisplay() {
     if (!filtered.length) {
         if (currentFlavorFilter === 'Favoritos' && !availableFlavors.some(flavor => pratoEstaFavoritado(flavor.id))) {
             grid.innerHTML = `
-                <div class="col-span-full bg-white border border-dashed border-stone-300 rounded-2xl p-8 text-center space-y-3">
+                <div class="flavor-card-empty col-span-full bg-white border border-dashed border-stone-300 rounded-2xl p-8 text-center space-y-3">
                     <div class="w-12 h-12 mx-auto rounded-full bg-rose-50 text-rose-500 flex items-center justify-center text-xl"><i class="fa-regular fa-heart"></i></div>
                     <p class="font-bold text-stone-800 text-sm">Sua lista de favoritos está vazia.</p>
                     <p class="text-xs text-stone-500">Toque no coração de um prato para guardá-lo aqui.</p>
                     <button type="button" onclick="filtrarPratos('Todos')" class="inline-flex items-center gap-2 bg-brand-secondary hover:bg-brand-accent text-white font-bold text-xs px-4 py-2.5 rounded-xl">Explorar cardápio</button>
                 </div>`;
         } else {
-            grid.innerHTML = `<p class="col-span-full text-center text-xs text-stone-500 py-6">Nenhum prato encontrado${currentFlavorSearch ? ` para "${escapeHtml(currentFlavorSearch)}"` : ''}.</p>`;
+            grid.innerHTML = `<p class="flavor-card-empty col-span-full text-center text-xs text-stone-500 py-6">Nenhum prato encontrado${currentFlavorSearch ? ` para "${escapeHtml(currentFlavorSearch)}"` : ''}.</p>`;
         }
         return;
     }
@@ -41,36 +46,74 @@ function renderFlavorsDisplay() {
         const descricaoSegura = escapeHtml(flavor.desc);
         const categoriaSegura = escapeHtml(flavor.tag);
         const imagemSegura = escapeHtml(flavor.img);
-        const tamanhoImagem = modoExibicaoPratos === 'lista' ? 'w-14 h-14' : 'w-16 h-16';
-        el.className = 'bg-white p-3 rounded-xl border border-stone-200 shadow-sm';
-        el.innerHTML = `
-            <div class="flex items-center gap-3">
-                <button type="button" data-prato-id="${idSeguro}" onclick="abrirDetalhesPrato(this.dataset.pratoId)" class="shrink-0 rounded-lg focus:outline-none" aria-label="Ver detalhes de ${nomeSeguro}">
-                    <img loading="lazy" decoding="async" width="64" height="64" src="${imagemSegura}" alt="${nomeSeguro}" class="${tamanhoImagem} rounded-lg object-cover">
+
+        const seloCategoria = `<span class="text-[9px] font-bold uppercase tracking-wider text-brand-secondary bg-emerald-50 px-2 py-0.5 rounded">${categoriaSegura}</span>`;
+        const seloEmBreve = flavor.emBreve
+            ? '<span class="badge-em-breve text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded">Em breve</span>'
+            : '';
+        const selos = seloCategoria + seloEmBreve;
+        const botaoFavorito = `
+            <button type="button" data-prato-id="${idSeguro}" onclick="alternarFavoritoPrato(this.dataset.pratoId)"
+                class="prato-favorito-btn flavor-card__favorite w-9 h-9 shrink-0 rounded-full flex items-center justify-center transition ${favorito ? 'is-favorito' : 'bg-stone-100 text-stone-500 hover:text-rose-600'}"
+                aria-label="${favorito ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}: ${nomeSeguro}"
+                aria-pressed="${favorito}" title="${favorito ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}">
+                <i class="${favorito ? 'fa-solid' : 'fa-regular'} fa-heart"></i>
+            </button>`;
+        const imagem = `
+            <button type="button" data-prato-id="${idSeguro}" onclick="abrirDetalhesPrato(this.dataset.pratoId)"
+                class="flavor-card__image-link rounded-lg focus:outline-none" aria-label="Ver detalhes de ${nomeSeguro}">
+                <img loading="lazy" decoding="async" width="480" height="360" src="${imagemSegura}" alt="${nomeSeguro}" class="flavor-card__image">
+            </button>`;
+        const nome = `
+            <button type="button" data-prato-id="${idSeguro}" onclick="abrirDetalhesPrato(this.dataset.pratoId)"
+                class="flavor-card__name-link block text-left w-full">
+                <h4 class="flavor-card__title font-bold text-stone-800">${nomeSeguro}</h4>
+            </button>`;
+        const descricao = `<p class="flavor-card__description text-stone-500">${descricaoSegura}</p>`;
+        const avaliacao = `<div class="flavor-card__rating" data-rating-for="${idSeguro}">${htmlResumoAvaliacaoSabor(flavor.id)}</div>`;
+        const adicionarAvulsa = !flavor.emBreve && flavor.disponivel !== false && tamanhosDisponiveisAvulsa(flavor).length > 0
+            ? `<button type="button" data-prato-id="${idSeguro}" onclick="abrirAvulsasNoCarrinho(this.dataset.pratoId)" class="text-[10px] font-bold text-emerald-700 hover:text-emerald-900 inline-flex items-center gap-1"><i class="fa-solid fa-cart-plus"></i> Adicionar avulsa</button>`
+            : '';
+        const acoes = `
+            <div class="flavor-card__actions mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+                <button type="button" data-prato-id="${idSeguro}" onclick="abrirDetalhesPrato(this.dataset.pratoId)" class="text-[10px] font-bold text-brand-secondary hover:underline inline-flex items-center gap-1">
+                    Ver detalhes <i class="fa-solid fa-arrow-right text-[9px]"></i>
                 </button>
-                <div class="flex-1 min-w-0">
-                    <div class="flex items-center justify-between gap-2">
-                        <div class="flex items-center gap-1.5 flex-wrap">
-                            <span class="text-[9px] font-bold uppercase tracking-wider text-brand-secondary bg-emerald-50 px-2 py-0.5 rounded">${categoriaSegura}</span>
-                            ${flavor.emBreve ? '<span class="badge-em-breve text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded">Em breve</span>' : ''}
-                        </div>
-                        <button type="button" data-prato-id="${idSeguro}" onclick="alternarFavoritoPrato(this.dataset.pratoId)" class="prato-favorito-btn w-9 h-9 shrink-0 rounded-full flex items-center justify-center transition ${favorito ? 'is-favorito' : 'bg-stone-100 text-stone-500 hover:text-rose-600'}" aria-label="${favorito ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}: ${nomeSeguro}" aria-pressed="${favorito}" title="${favorito ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}">
-                            <i class="${favorito ? 'fa-solid' : 'fa-regular'} fa-heart"></i>
-                        </button>
-                    </div>
-                    <button type="button" data-prato-id="${idSeguro}" onclick="abrirDetalhesPrato(this.dataset.pratoId)" class="block text-left w-full mt-1">
-                        <h4 class="font-bold text-stone-800 text-xs leading-snug">${nomeSeguro}</h4>
-                    </button>
-                    <p class="text-[10px] text-stone-500 leading-tight mt-1 line-clamp-2">${descricaoSegura}</p>
-                    <div class="mt-1" data-rating-for="${idSeguro}">${htmlResumoAvaliacaoSabor(flavor.id)}</div>
-                    <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
-                        <button type="button" data-prato-id="${idSeguro}" onclick="abrirDetalhesPrato(this.dataset.pratoId)" class="text-[10px] font-bold text-brand-secondary hover:underline inline-flex items-center gap-1">
-                            Ver detalhes <i class="fa-solid fa-arrow-right text-[9px]"></i>
-                        </button>
-                        ${!flavor.emBreve && flavor.disponivel !== false && tamanhosDisponiveisAvulsa(flavor).length > 0 ? `<button type="button" data-prato-id="${idSeguro}" onclick="abrirAvulsasNoCarrinho(this.dataset.pratoId)" class="text-[10px] font-bold text-emerald-700 hover:text-emerald-900 inline-flex items-center gap-1"><i class="fa-solid fa-cart-plus"></i> Adicionar avulsa</button>` : ''}
-                    </div>
-                </div>
+                ${adicionarAvulsa}
             </div>`;
+
+        if (modoLista) {
+            el.className = 'flavor-card flavor-card--list bg-white rounded-xl border border-stone-200 shadow-sm';
+            el.innerHTML = `
+                <div class="flavor-card__layout">
+                    ${imagem}
+                    <div class="flavor-card__content">
+                        <div class="flavor-card__header">
+                            <div class="flavor-card__badges">${selos}</div>
+                            ${botaoFavorito}
+                        </div>
+                        ${nome}
+                        ${descricao}
+                        ${avaliacao}
+                        ${acoes}
+                    </div>
+                </div>`;
+        } else {
+            el.className = 'flavor-card flavor-card--grid bg-white rounded-xl border border-stone-200 shadow-sm';
+            el.innerHTML = `
+                <div class="flavor-card__media">
+                    ${imagem}
+                    ${botaoFavorito}
+                </div>
+                <div class="flavor-card__content">
+                    <div class="flavor-card__badges">${selos}</div>
+                    ${nome}
+                    ${descricao}
+                    ${avaliacao}
+                    ${acoes}
+                </div>`;
+        }
+
         grid.appendChild(el);
     });
 }
