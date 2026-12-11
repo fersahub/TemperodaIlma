@@ -692,10 +692,25 @@ test('painel administrativo: navegação resiliente e identidade visual responsi
  assert.match(extra,/admin-access-warning/);
  assert.match(extra,/tab\.hidden=false/);
  assert.ok(exists('admin/index.html'));
- assert.match(html,/css\/admin-redesign\.css\?v=20261211-2/);
- assert.match(html,/js\/admin-advanced\.js\?v=20261211-4/);
+ assert.match(html,/css\/admin-redesign\.css\?v=20261211-3/);
+ assert.match(html,/js\/admin-advanced\.js\?v=20261211-5/);
  assert.match(css,/@keyframes ti-rise/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
+});
+test('painel administrativo: workspace completo com navegação lateral e atalhos rápidos',()=>{
+ const html=read('admin.html'),extra=read('js/admin-advanced.js'),css=read('css/admin-redesign.css');
+ assert.match(html,/class="workspace-layout"/);
+ assert.match(html,/class="workspace-content"/);
+ assert.match(html,/class="dashboard-hero"/);
+ assert.match(html,/id="dashboard-greeting"/);
+ assert.match(html,/id="dashboard-date"/);
+ assert.match(html,/data-jump-tab="orders"/);
+ assert.match(html,/class="quick-actions"/);
+ assert.match(extra,/function renderWorkspaceHeader\(\)/);
+ assert.match(extra,/data-jump-tab/);
+ assert.match(css,/\.workspace-layout\{display:grid/);
+ assert.match(css,/\.dashboard-hero/);
+ assert.match(css,/@media\(max-width:760px\)/);
 });
 test('painel administrativo: cadastro e redefinição de senha usam código temporário de uso único',()=>{
  const html=read('admin.html'),js=read('js/admin.js'),backend=read('integrations/google-apps-script/Code.gs');
