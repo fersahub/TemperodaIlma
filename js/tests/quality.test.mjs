@@ -684,7 +684,9 @@ test('painel administrativo: navegação resiliente e identidade visual responsi
  const extra=read('js/admin-advanced.js'),html=read('admin.html'),css=read('css/admin-redesign.css');
  assert.match(extra,/const roleDefaults=\{/);
  assert.match(extra,/function canAccess\(capability\)/);
+ assert.match(extra,/if\(role==='admin'\)return roleDefaults\.admin\.includes\(key\)/);
  assert.match(extra,/admin-access-warning/);
+ assert.ok(exists('admin/index.html'));
  assert.match(html,/css\/admin-redesign\.css\?v=20261211-1/);
  assert.match(html,/js\/admin-advanced\.js\?v=20261211-2/);
  assert.match(css,/@keyframes ti-rise/);
