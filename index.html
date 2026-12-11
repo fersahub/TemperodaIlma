@@ -131,8 +131,8 @@
                     <input type="search" id="flavor-search" autocomplete="off" placeholder="Buscar prato (ex: frango, panqueca, arroz...)" oninput="buscarPratos(this.value)" class="w-full bg-white border border-stone-200 rounded-lg py-2.5 pl-10 pr-3 text-sm focus:ring-1 focus:ring-brand-secondary focus:outline-none shadow-sm">
                 </div>
                 <div class="flex items-center gap-1 bg-stone-200 p-1 rounded-xl shrink-0" role="group" aria-label="Modo de exibição dos pratos">
-                    <button type="button" onclick="mudarModoExibicao('grid')" id="view-btn-grid" aria-label="Ver em cards" title="Cards" class="view-btn px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white text-stone-800 shadow-sm"><i class="fa-solid fa-grip"></i></button>
-                    <button type="button" onclick="mudarModoExibicao('lista')" id="view-btn-lista" aria-label="Ver em lista compacta" title="Lista" class="view-btn px-2.5 py-1.5 rounded-lg text-xs font-bold text-stone-600"><i class="fa-solid fa-list"></i></button>
+                    <button type="button" onclick="mudarModoExibicao('grid')" id="view-btn-grid" aria-label="Ver em cards" aria-pressed="true" title="Cards" class="view-btn px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white text-stone-800 shadow-sm"><i class="fa-solid fa-grip"></i></button>
+                    <button type="button" onclick="mudarModoExibicao('lista')" id="view-btn-lista" aria-label="Ver em lista compacta" aria-pressed="false" title="Lista" class="view-btn px-2.5 py-1.5 rounded-lg text-xs font-bold text-stone-600"><i class="fa-solid fa-list"></i></button>
                 </div>
             </div>
 
