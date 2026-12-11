@@ -737,7 +737,7 @@ test('painel administrativo: cadastro e redefinição de senha usam código temp
  assert.match(js,/async function salvarSenhaInicial\(event\)/);
  assert.match(js,/action:'adminSetupPassword'/);
  assert.match(js,/jsonp\('adminOperation',\{operationId\}\)/);
- assert.match(js,/2026\.12\.11\.2/);
+ assert.match(js,/2026\.12\.11\.3/);
  assert.match(backend,/function gerarCodigoConfiguracaoSenhaPainel\(\)/);
  assert.match(backend,/Date\.now\(\)\+10\*60\*1000/);
  assert.match(backend,/hashChaveEquipe_\(codigo\)/);
