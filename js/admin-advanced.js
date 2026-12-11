@@ -46,9 +46,8 @@
     const user=data.user&&typeof data.user==='object'?data.user:{};
     const rawRole=String(data.role||user.role||'').trim().toLowerCase()
       .normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[\s_-]+/g,'');
-    // No Apps Script, a sessão principal é sempre identificada pelo usuário "admin".
-    const isPrimaryAdmin=String(user.username||'').trim().toLowerCase()==='admin'
-      ||['admin','administrador','administradorprincipal','master','owner'].includes(rawRole);
+    // O perfil vem da sessão validada pelo servidor; o nome de usuário não concede privilégios.
+    const isPrimaryAdmin=['admin','administrador','administradorprincipal','master','owner'].includes(rawRole);
     const role=isPrimaryAdmin?'admin':rawRole;
     const roleDefaults={
       admin:['dashboard','orders','attendance','kanban','production','reports','catalog','history','print','bulk','manualOrder','schedule','notifications','team'],
