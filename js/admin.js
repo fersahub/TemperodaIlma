@@ -70,7 +70,7 @@
         }
         throw new Error(detail || 'O Apps Script não confirmou a disponibilidade do serviço.');
       }
-      const versaoEsperada=health.service==='Tempero da Ilma API independente'?'2026.11.26.1':'2026.12.11.3';
+      const versaoEsperada=health.service==='Tempero da Ilma API independente'?'2026.11.26.1':'2026.12.11.4';
       if(health.apiVersion!==versaoEsperada) {
         throw new Error('A API respondeu com uma versão diferente da esperada ('+String(health.apiVersion||'sem versão')+'). Confira a publicação e a URL configurada no site.');
       }
@@ -480,7 +480,37 @@
       message.textContent=error.message||'Não foi possível alterar a senha.';
     } finally { button.disabled=false;button.textContent='Salvar nova senha'; }
   }
+  function abrirAlterarChaveEquipe() {
+    $('staff-key-message').textContent='';
+    $('staff-key-form').reset();
+    $('staff-key-modal').hidden=false;
+    $('staff-current-key').focus();
+  }
+  function fecharAlterarChaveEquipe() { $('staff-key-modal').hidden=true; }
+  async function salvarNovaChaveEquipe(event) {
+    event.preventDefault();
+    const atual=$('staff-current-key').value;
+    const nova=$('staff-new-key').value;
+    const confirmacao=$('staff-confirm-key').value;
+    const message=$('staff-key-message'),button=$('staff-key-save');
+    message.textContent='';
+    if(atual.length<8||atual.length>128){message.textContent='Informe a chave atual usada para entrar no painel.';return;}
+    if(nova.length<8||nova.length>128||!/[A-Za-z]/.test(nova)||!/[0-9]/.test(nova)){message.textContent='Use de 8 a 128 caracteres, incluindo pelo menos uma letra e um número.';return;}
+    if(nova!==confirmacao){message.textContent='As novas chaves não coincidem.';return;}
+    if(atual===nova){message.textContent='A nova chave precisa ser diferente da atual.';return;}
+    button.disabled=true;button.textContent='Alterando…';
+    try {
+      const result=await postarAcao('adminChangeStaffKey',{currentKey:atual,newKey:nova});
+      fecharAlterarChaveEquipe();
+      sair();
+      $('login-message').textContent=result.message||'Chave alterada. Entre novamente com sua nova chave.';
+      mostrarEstadoConexao('Chave individual atualizada. Faça login novamente.','ok');
+    } catch(error) {
+      message.textContent=error.message||'Não foi possível alterar sua chave.';
+    } finally {button.disabled=false;button.textContent='Salvar nova chave';}
+  }
   function sair() {
+    fecharAlterarChaveEquipe();
     token='';panelData=null;sessionStorage.removeItem('tempero_admin_token');
     window.dispatchEvent(new CustomEvent('admin:logout'));
     $('dashboard-view').hidden=true;$('top-actions').hidden=true;$('login-view').hidden=false;
@@ -506,6 +536,7 @@
     $('search-orders').addEventListener('input',renderOrders);
     $('filter-status').addEventListener('change',renderOrders);
     $('password-form').addEventListener('submit',salvarNovaSenha);
+    $('staff-key-form').addEventListener('submit',salvarNovaChaveEquipe);
     $('setup-password-open').addEventListener('click',abrirConfigurarSenha);
     $('setup-password-form').addEventListener('submit',salvarSenhaInicial);
     $('api-test-button').addEventListener('click',testarConexao);
@@ -513,5 +544,5 @@
     iniciarAtualizacaoAutomatica();
     testarConexao();
   });
-  window.AdminPainel={abrirPedido,fecharPedido,atualizar,sair,copiarMensagem,abrirWhatsApp,abrirConfigurarSenha,fecharConfigurarSenha,abrirAlterarSenha,fecharAlterarSenha,testarConexao,salvarCatalogo,imprimirPedido,ativarAba,getData:()=>panelData,postarAcao,carregarPainel};
+  window.AdminPainel={abrirPedido,fecharPedido,atualizar,sair,copiarMensagem,abrirWhatsApp,abrirConfigurarSenha,fecharConfigurarSenha,abrirAlterarSenha,fecharAlterarSenha,abrirAlterarChaveEquipe,fecharAlterarChaveEquipe,testarConexao,salvarCatalogo,imprimirPedido,ativarAba,getData:()=>panelData,postarAcao,carregarPainel};
 })();
