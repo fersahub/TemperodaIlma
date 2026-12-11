@@ -56,6 +56,8 @@
     };
     function canAccess(capability) {
       const key=capability==='overview'?'dashboard':capability;
+      // A conta principal sempre recebe todas as áreas; o backend segue protegendo cada operação.
+      if(role==='admin')return roleDefaults.admin.includes(key);
       if(Object.prototype.hasOwnProperty.call(p,capability))return p[capability]===true;
       if(Object.prototype.hasOwnProperty.call(p,key))return p[key]===true;
       return (roleDefaults[role]||[]).includes(key);
