@@ -679,3 +679,14 @@ test('painel administrativo: códigos JavaScript e Apps Script são sintaticamen
   assert.doesNotThrow(()=>new Script(read(file)),file);
  }
 });
+
+test('painel administrativo: navegação resiliente e identidade visual responsiva',()=>{
+ const extra=read('js/admin-advanced.js'),html=read('admin.html'),css=read('css/admin-redesign.css');
+ assert.match(extra,/const roleDefaults=\{/);
+ assert.match(extra,/function canAccess\(capability\)/);
+ assert.match(extra,/admin-access-warning/);
+ assert.match(html,/css\/admin-redesign\.css\?v=20261211-1/);
+ assert.match(html,/js\/admin-advanced\.js\?v=20261211-2/);
+ assert.match(css,/@keyframes ti-rise/);
+ assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
+});
