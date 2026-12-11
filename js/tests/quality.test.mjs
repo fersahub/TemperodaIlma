@@ -11,7 +11,7 @@ function data(p){const window={TEMPERO_DADOS:{}};runInNewContext(read(p),{window
 
 test('Apps Script expõe a versão atualizada para o benefício de primeiro pedido',()=>{
  const backend=read('integrations/google-apps-script/Code.gs');
- assert.match(backend,/TEMPERO_API_VERSION = '2026.12.11.2'/);
+ assert.match(backend,/TEMPERO_API_VERSION = '2026.12.11.3'/);
 });
 test('combos: IDs, preços, quantidades e imagens',()=>{
  const xs=data('js/data/combos.js').combos;assert.ok(xs.length>0);assert.equal(new Set(xs.map(x=>x.id)).size,xs.length);
@@ -399,7 +399,7 @@ test('avulsas: novo pedido reinicia e persiste preferência mesmo após escolha 
 
 test('painel administrativo: arquivos, autenticação e sessão não expõem segredo no frontend',()=>{
  const adminHtml=read('admin.html');
- assert.match(adminHtml,/js\/admin\.js\?v=20261211-2/);
+ assert.match(adminHtml,/js\/admin\.js\?v=20261211-3/);
  assert.match(adminHtml,/css\/admin\.css\?v=20261125-1/);
  const html=read('admin.html'),css=read('css/admin.css'),js=read('js/admin.js'),backend=read('integrations/google-apps-script/Code.gs');
  assert.ok(exists('admin.html')&&exists('css/admin.css')&&exists('js/admin.js'));
@@ -732,7 +732,7 @@ test('painel administrativo: cadastro e redefinição de senha usam código temp
  assert.match(html,/id="setup-password-modal"/);
  assert.match(html,/id="setup-admin-code"/);
  assert.match(html,/gerarCodigoConfiguracaoSenhaPainel/);
- assert.match(html,/js\/admin\.js\?v=20261211-2/);
+ assert.match(html,/js\/admin\.js\?v=20261211-3/);
  assert.match(js,/function abrirConfigurarSenha\(\)/);
  assert.match(js,/async function salvarSenhaInicial\(event\)/);
  assert.match(js,/action:'adminSetupPassword'/);
