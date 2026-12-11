@@ -695,6 +695,7 @@ test('contas da equipe: entrada própria, alteração de chave e redefinição p
  assert.match(backend,/action === 'adminResetStaffKey'/);
  assert.match(backend,/resultado\.staffKeyChanged === true/);
  assert.match(backend,/invalidarSessoesEquipe_\(id\)/);
+ assert.match(backend,/username==='admin'/);
 });
 test('painel administrativo: códigos JavaScript e Apps Script são sintaticamente válidos',()=>{
  for(const file of ['js/admin.js','js/admin-advanced.js','integrations/google-apps-script/Code.gs']){
@@ -706,7 +707,7 @@ test('painel administrativo: navegação resiliente e identidade visual responsi
  const extra=read('js/admin-advanced.js'),html=read('admin.html'),css=read('css/admin-redesign.css');
  assert.match(extra,/const roleDefaults=\{/);
  assert.match(extra,/function canAccess\(capability\)/);
- assert.match(extra,/const isPrimaryAdmin=String\(user\.username/);
+ assert.match(extra,/const isPrimaryAdmin=\['admin','administrador'/);
  assert.match(extra,/normalize\('NFD'\)/);
  assert.match(extra,/replace\(\/\[\\u0300-\\u036f\]\/g/);
  assert.match(extra,/replace\(\/\[\\s_-\]\+\/g/);
@@ -715,7 +716,7 @@ test('painel administrativo: navegação resiliente e identidade visual responsi
  assert.match(extra,/tab\.hidden=false/);
  assert.ok(exists('admin/index.html'));
  assert.match(html,/css\/admin-redesign\.css\?v=20261211-4/);
- assert.match(html,/js\/admin-advanced\.js\?v=20261211-6/);
+ assert.match(html,/js\/admin-advanced\.js\?v=20261211-7/);
  assert.match(css,/@keyframes ti-rise/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
 });
@@ -751,6 +752,8 @@ test('painel administrativo: abertura animada usa a logo oficial e respeita movi
 test('painel administrativo: cadastro e redefinição de senha usam código temporário de uso único',()=>{
  const html=read('admin.html'),js=read('js/admin.js'),backend=read('integrations/google-apps-script/Code.gs');
  assert.match(html,/id="setup-password-open"/);
+ assert.match(html,/Senha do administrador principal/);
+ assert.match(html,/não cria nem redefine as chaves dos funcionários/i);
  assert.match(html,/id="setup-password-modal"/);
  assert.match(html,/id="setup-admin-code"/);
  assert.match(html,/gerarCodigoConfiguracaoSenhaPainel/);
