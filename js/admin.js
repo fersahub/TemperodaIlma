@@ -126,7 +126,11 @@
     try {
       const challenge=await jsonp('adminChallenge',{username:username});
       if(!challenge || challenge.ok!==true || !/^[A-Fa-f0-9]{64}$/.test(String(challenge.nonce||''))) {
-        throw new Error(String(challenge&&challenge.message||'O Apps Script não conseguiu iniciar o desafio de autenticação.'));
+        const motivo=String(challenge&&challenge.message||'').trim();
+        if(/ação inválida|invalid action/i.test(motivo)) {
+          throw new Error('O Apps Script respondeu, mas não reconhece a autenticação administrativa. Atualize o Code.gs no mesmo projeto e publique uma nova versão da implantação existente.');
+        }
+        throw new Error(motivo||'O Apps Script não conseguiu iniciar o desafio de autenticação.');
       }
       const proof=await gerarProvaHmac(password,challenge.nonce,Boolean(username));
       const auth=await jsonp('adminLogin',{nonce:challenge.nonce,proof,username:username});
