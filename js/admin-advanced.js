@@ -42,29 +42,58 @@
   }
   function applyPermissions() {
     if(!data)return;
-    const p=data.permissions||{};
+    const p=data.permissions&&typeof data.permissions==='object'?data.permissions:{};
+    const role=String(data.role||'').toLowerCase();
+    // A interface não deve desaparecer quando uma implantação retornar um mapa parcial.
+    // O servidor continua validando cada ação e cada consulta protegida.
+    const roleDefaults={
+      admin:['dashboard','orders','attendance','kanban','production','reports','catalog','history','print','bulk','manualOrder','schedule','notifications','team'],
+      gerente:['dashboard','orders','attendance','kanban','production','reports','catalog','history','print','bulk','manualOrder','schedule','notifications'],
+      atendimento:['dashboard','orders','attendance','kanban','history','manualOrder','notifications'],
+      cozinha:['dashboard','kanban','production','history','kitchenStatus'],
+      entrega:['dashboard','orders','kanban','history','deliveryStatus'],
+      cardapio:['dashboard','catalog','schedule']
+    };
+    function canAccess(capability) {
+      const key=capability==='overview'?'dashboard':capability;
+      if(Object.prototype.hasOwnProperty.call(p,capability))return p[capability]===true;
+      if(Object.prototype.hasOwnProperty.call(p,key))return p[key]===true;
+      return (roleDefaults[role]||[]).includes(key);
+    }
     document.querySelectorAll('[data-admin-tab]').forEach(tab=>{
-      const allowed=p[tab.dataset.adminTab]===true;
-      tab.hidden=!allowed;
+      tab.hidden=!canAccess(tab.dataset.adminTab);
     });
-    const panels=document.querySelectorAll('[data-admin-panel]');
-    panels.forEach(panel=>{if((p[panel.dataset.adminPanel]||false)!==true)panel.hidden=true;});
+    document.querySelectorAll('[data-admin-panel]').forEach(panel=>{
+      panel.hidden=!canAccess(panel.dataset.adminPanel);
+    });
+    const visibleTabs=Array.from(document.querySelectorAll('[data-admin-tab]')).filter(tab=>!tab.hidden);
     const active=document.querySelector('[data-admin-tab][aria-selected="true"]');
     if(!active||active.hidden) {
-      const first=Array.from(document.querySelectorAll('[data-admin-tab]')).find(x=>!x.hidden);
-      if(first&&window.AdminPainel)window.AdminPainel.ativarAba(first.dataset.adminTab);
+      if(visibleTabs.length&&window.AdminPainel)window.AdminPainel.ativarAba(visibleTabs[0].dataset.adminTab);
     }
+    let warning=$('admin-access-warning');
+    if(!visibleTabs.length) {
+      if(!warning) {
+        warning=document.createElement('section');
+        warning.id='admin-access-warning';
+        warning.className='admin-access-warning';
+        warning.setAttribute('role','status');
+        const nav=$('admin-tabs');
+        if(nav)nav.parentNode.insertBefore(warning,nav);
+      }
+      if(warning)warning.innerHTML='<strong>As áreas administrativas não foram liberadas.</strong><p>A sessão foi reconhecida, mas o servidor não enviou permissões válidas para este perfil. Saia do painel e entre novamente. Se o aviso continuar, será necessário revisar o perfil de acesso no Apps Script.</p>';
+    } else if(warning)warning.remove();
     const bulk=$('bulk-apply');
-    if(bulk)bulk.closest('.bulk-toolbar').hidden=p.bulk!==true;
+    if(bulk&&bulk.closest('.bulk-toolbar'))bulk.closest('.bulk-toolbar').hidden=!canAccess('bulk');
     const manual=$('manual-order-open');
-    if(manual)manual.hidden=p.manualOrder!==true;
+    if(manual)manual.hidden=!canAccess('manualOrder');
     const staff=$('team-create-form');
-    if(staff)staff.hidden=p.team!==true;
+    if(staff)staff.hidden=!canAccess('team');
     const changePassword=document.querySelector('#top-actions [onclick*="abrirAlterarSenha"]');
-    if(changePassword)changePassword.hidden=data.role!=='admin';
+    if(changePassword)changePassword.hidden=role!=='admin';
     const scheduleForm=$('catalog-schedule-form');
-    if(scheduleForm)scheduleForm.hidden=p.schedule!==true;
-    const financeVisible=p.reports===true;
+    if(scheduleForm)scheduleForm.hidden=!canAccess('schedule');
+    const financeVisible=canAccess('reports');
     ['stat-order-value-card','stat-ticket-card'].forEach(id=>{const el=$(id);if(el)el.hidden=!financeVisible;});
   }
   function renderOverview() {
