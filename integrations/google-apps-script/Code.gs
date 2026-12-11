@@ -576,7 +576,7 @@ function obterCatalogoPublico_() {
     })
   };
 }
-function atualizarCatalogoAdmin_(payload) {
+function atualizarCatalogoAdmin_(payload,sessao) {
   var id=String(payload&&payload.id||'');
   var definicao=CATALOGO_ITENS_FIXOS_.filter(function(item){return item.id===id;})[0];
   if(!definicao)throw new Error('Produto não encontrado no catálogo permitido.');
@@ -592,7 +592,7 @@ function atualizarCatalogoAdmin_(payload) {
   for(var i=0;i<ids.length;i++)if(String(ids[i][0])===id){linha=i+2;break;}
   if(linha<2)throw new Error('A linha do produto não foi encontrada na aba Catalogo.');
   var anterior=aba.getRange(linha,7,1,3).getValues()[0],agora=new Date();
-  abaGestao_(GESTAO.SHEETS.CATALOG_HISTORY).appendRow([criarIdUnico_('CAT-'),id,agora,Number(anterior[0]||0),preco,anterior[1]===true,payload.active,limparCampo_(payload.actor,80)||'Painel administrativo']);
+  abaGestao_(GESTAO.SHEETS.CATALOG_HISTORY).appendRow([criarIdUnico_('CAT-'),id,agora,Number(anterior[0]||0),preco,anterior[1]===true,payload.active,limparCampo_(sessao&&sessao.name,80)||'Painel administrativo']);
   aba.getRange(linha,7,1,3).setValues([[preco,payload.active,agora]]);
   return {ok:true,item:{id:id,price:preco,active:payload.active},message:'Preço e disponibilidade de '+definicao.nome+' atualizados com sucesso.'};
 }
@@ -1370,6 +1370,118 @@ function obterRelatorioAdmin_(params,sessao) {
     statuses:status,payments:payments,neighborhoods:neighborhoods,
     products:Object.keys(products).map(function(k){return products[k];}).sort(function(a,b){return b.quantity-a.quantity;})};
 }
+function aplicarProgramacoesCatalogoPendentes_(abaCatalogo) {
+  var ss=planilhaGestao_(),agenda=ss.getSheetByName(GESTAO.SHEETS.CATALOG_SCHEDULE);
+  if(!agenda||agenda.getLastRow()<2)return;
+  var ultima=agenda.getLastRow(),rows=agenda.getRange(2,1,ultima-1,GESTAO.CATALOG_SCHEDULE_HEADERS.length).getValues();
+  var agora=new Date(),catalogRows=abaCatalogo.getLastRow()>=2?abaCatalogo.getRange(2,1,abaCatalogo.getLastRow()-1,GESTAO.CATALOG_HEADERS.length).getValues():[];
+  rows.forEach(function(r,i) {
+    if(r[4])return;
+    var data=r[3] instanceof Date?r[3]:new Date(r[3]);
+    if(isNaN(data.getTime())||data.getTime()>agora.getTime())return;
+    var id=String(r[1]||''),active=r[2]===true,linha=-1;
+    for(var j=0;j<catalogRows.length;j++)if(String(catalogRows[j][0])===id){linha=j+2;break;}
+    if(linha>=2) {
+      var anterior=abaCatalogo.getRange(linha,7,1,3).getValues()[0];
+      if(anterior[1]!==active) {
+        abaCatalogo.getRange(linha,8,1,2).setValues([[active,agora]]);
+        abaGestao_(GESTAO.SHEETS.CATALOG_HISTORY).appendRow([criarIdUnico_('CAT-'),id,agora,Number(anterior[0]||0),Number(anterior[0]||0),anterior[1]===true,active,String(r[6]||'Programação automática')]);
+      }
+    }
+    agenda.getRange(i+2,5).setValue(agora);
+  });
+}
+function criarUsuarioEquipeAdmin_(payload,sessao) {
+  if(!sessao||sessao.role!=='admin')throw new Error('Somente o administrador principal pode criar usuários.');
+  var nome=limparCampo_(payload.name,80),username=limparCampo_(payload.username,40).toLowerCase(),perfil=String(payload.role||'');
+  var papeis=['gerente','atendimento','cozinha','entrega','cardapio'];
+  if(!nome)throw new Error('Informe o nome do usuário.');
+  if(!/^[a-z0-9._-]{3,40}$/.test(username))throw new Error('O usuário deve ter de 3 a 40 caracteres: letras, números, ponto, hífen ou sublinhado.');
+  if(papeis.indexOf(perfil)<0)throw new Error('Selecione um perfil de acesso válido.');
+  if(buscarUsuarioEquipe_(username))throw new Error('Já existe um usuário com este identificador.');
+  var chave=Utilities.getUuid().replace(/-/g,'')+Utilities.getUuid().replace(/-/g,'');
+  var id=criarIdUnico_('USR-'),agora=new Date();
+  abaGestao_(GESTAO.SHEETS.USERS).appendRow([id,nome,username,hashChaveEquipe_(chave),perfil,true,agora,'']);
+  return {ok:true,user:{id:id,name:nome,username:username,role:perfil,active:true},accessKey:chave,message:'Usuário criado. Copie a chave de acesso agora; ela não será exibida novamente.'};
+}
+function alternarUsuarioEquipeAdmin_(payload,sessao) {
+  if(!sessao||sessao.role!=='admin')throw new Error('Somente o administrador principal pode alterar acessos.');
+  var id=String(payload.id||''),active=payload.active===true;
+  if(!id)throw new Error('Usuário não identificado.');
+  var aba=abaGestao_(GESTAO.SHEETS.USERS),ultima=aba.getLastRow();
+  if(ultima<2)throw new Error('Não há usuários cadastrados.');
+  var rows=aba.getRange(2,1,ultima-1,GESTAO.USER_HEADERS.length).getValues();
+  for(var i=0;i<rows.length;i++)if(String(rows[i][0])===id) {
+    aba.getRange(i+2,6).setValue(active);
+    return {ok:true,message:active?'Acesso reativado.':'Acesso desativado.'};
+  }
+  throw new Error('Usuário não encontrado.');
+}
+function programarCatalogoAdmin_(payload,sessao) {
+  var id=String(payload.id||''),active=payload.active===true;
+  if(!CATALOGO_ITENS_FIXOS_.some(function(x){return x.id===id;}))throw new Error('Produto não encontrado no catálogo permitido.');
+  var data=new Date(String(payload.effectiveAt||''));
+  if(isNaN(data.getTime())||data.getTime()<Date.now()+60000||data.getTime()>Date.now()+90*86400000)throw new Error('Escolha uma data entre 1 minuto e 90 dias a partir de agora.');
+  abaGestao_(GESTAO.SHEETS.CATALOG_SCHEDULE).appendRow([criarIdUnico_('SCH-'),id,active,data,'',new Date(),limparCampo_(sessao&&sessao.name,80)||'Painel administrativo']);
+  return {ok:true,message:'Alteração programada. Ela será aplicada na primeira consulta ao catálogo após o horário escolhido.'};
+}
+function atualizarStatusEmLoteAdmin_(payload,sessao) {
+  var ids=Array.isArray(payload.orderIds)?payload.orderIds:[];
+  var status=String(payload.status||'');
+  if(!ids.length||ids.length>50)throw new Error('Selecione de 1 a 50 pedidos por operação.');
+  if(GESTAO.STATUSES.indexOf(status)<0)throw new Error('Status inválido.');
+  var atualizados=0,inalterados=0,erros=[];
+  ids.forEach(function(id) {
+    try {
+      var result=atualizarStatusPedidoAdmin_({orderId:String(id),status:status,note:'Atualização em lote pelo painel.'},sessao);
+      if(result.unchanged)inalterados++;else atualizados++;
+    } catch(e) {erros.push(String(id)+': '+limparCampo_(e&&e.message,100));}
+  });
+  return {ok:true,updated:atualizados,unchanged:inalterados,failed:erros.length,errors:erros.slice(0,10),
+    message:atualizados+' pedido(s) atualizado(s), '+inalterados+' sem alteração e '+erros.length+' com erro.'};
+}
+function criarPedidoManualAdmin_(payload,sessao) {
+  var origem=payload&&typeof payload==='object'?payload:{};
+  var cliente=origem.customer&&typeof origem.customer==='object'?origem.customer:{};
+  var orderId='TI-'+Utilities.formatDate(new Date(),'America/Bahia','yyMMdd')+'-'+Utilities.getUuid().replace(/-/g,'').slice(0,10).toUpperCase();
+  var reviewId=(Utilities.getUuid().replace(/-/g,'')+Utilities.getUuid().replace(/-/g,'')).slice(0,24).toUpperCase();
+  var bairro=limparCampo_(cliente.bairro,100),frete=taxaEntregaBairro_(bairro);
+  if(frete===null||!isFinite(frete))throw new Error('O bairro não possui taxa de entrega ativa cadastrada.');
+  var combos=Array.isArray(origem.combos)?origem.combos:[];
+  if(!combos.length)throw new Error('Adicione pelo menos um combo.');
+  var subtotal=0;
+  combos.forEach(function(item) {
+    var catalog=obterItemCatalogo_(String(item.comboId||''));
+    if(!catalog||catalog.tipo!=='COMBO'||catalog.ativo!==true)throw new Error('Um dos combos está indisponível.');
+    subtotal+=catalog.preco;
+  });
+  var dados={
+    orderId:orderId,reviewOrderId:reviewId,customer:cliente,
+    notificationsOptIn:origem.notificationsOptIn===true,payment:String(origem.payment||''),
+    changeFor:limparCampo_(origem.changeFor,40),observations:limparCampo_(origem.observations,500),
+    subtotal:arredondarDinheiro_(subtotal),shippingFee:frete,total:arredondarDinheiro_(subtotal+frete),
+    firstOrderFreeShipping:false,combos:combos,avulsas:[]
+  };
+  var pedido=validarPedidoPublico_(dados);
+  if(pedidoExistePorCodigoAvaliacao_(pedido.reviewId)||pedidoExistePorId_(pedido.orderId))throw new Error('Não foi possível gerar um código único para o pedido. Tente novamente.');
+  var agora=new Date(),status=STATUS_INICIAL_PEDIDO_;
+  abaGestao_(GESTAO.SHEETS.ORDERS).appendRow([
+    pedido.orderId,pedido.reviewId,agora,agora,status,protegerTextoPlanilha_(pedido.customer.name),
+    pedido.customer.phone,pedido.notificationsOptIn,pedido.customer.cep,protegerTextoPlanilha_(pedido.customer.rua),
+    protegerTextoPlanilha_(pedido.customer.numero),protegerTextoPlanilha_(pedido.customer.comp),
+    protegerTextoPlanilha_(pedido.customer.bairro),pedido.payment,protegerTextoPlanilha_(pedido.troco),
+    protegerTextoPlanilha_(pedido.observations),pedido.subtotal,pedido.shipping,pedido.total,pedido.deliveryDate,pedido.customer.cidade
+  ]);
+  var itemRows=pedido.items.map(function(item){return [pedido.orderId,item.kind,item.reference,item.name,item.flavorSummary,item.size,item.quantity,item.unitPrice,item.total,protegerTextoPlanilha_(item.obs)];});
+  if(itemRows.length) {
+    var sheet=abaGestao_(GESTAO.SHEETS.ITEMS);
+    sheet.getRange(sheet.getLastRow()+1,1,itemRows.length,GESTAO.ITEM_HEADERS.length).setValues(itemRows);
+  }
+  registrarOuAtualizarCliente_(pedido,agora);
+  abaGestao_(GESTAO.SHEETS.HISTORY).appendRow([criarIdUnico_('HIS-'),pedido.orderId,agora,'',status,'Pedido cadastrado manualmente pelo painel',limparCampo_(sessao&&sessao.name,80)||'Painel administrativo']);
+  return {ok:true,orderId:pedido.orderId,message:'Pedido manual registrado e incluído na fila de confirmação.'};
+}
+
 function formatarDataPainel_(valor) {
   if(valor instanceof Date) return Utilities.formatDate(valor,'America/Bahia','dd/MM/yyyy HH:mm');
   return String(valor||'');
@@ -1391,29 +1503,33 @@ function criarMensagemStatus_(pedido,status) {
 }
 
 function executarOperacaoAdmin_(params,tipo) {
-  var operationId=String(params.operationId||'');
-  var cache=CacheService.getScriptCache();
-  var cacheKey='temp-admin-op:'+operationId;
+  var operationId=String(params.operationId||''),cache=CacheService.getScriptCache(),cacheKey='temp-admin-op:'+operationId;
   try {
-    if(!/^[A-Fa-f0-9-]{20,50}$/.test(operationId)) throw new Error('Identificação da operação inválida.');
-    if(!validarSessaoAdmin_(params.token)) throw new Error('Sessão inválida ou expirada.');
-    var payload=JSON.parse(String(params.payload||'{}'));
-    var lock=LockService.getScriptLock();
+    if(!/^[A-Fa-f0-9-]{20,50}$/.test(operationId))throw new Error('Identificação da operação inválida.');
+    var sessao=obterSessaoAdmin_(params.token);
+    if(!sessao)throw new Error('Sessão inválida ou expirada.');
+    var capacidades={status:'orders',notification:'notifications',password:'team',catalog:'catalog',createStaff:'team',toggleStaff:'team',bulkStatus:'bulk',manualOrder:'manualOrder',scheduleCatalog:'schedule'};
+    if(!permissaoAdmin_(sessao,capacidades[tipo]||'adminOnly'))throw new Error('Seu perfil não tem permissão para esta operação.');
+    var payload=JSON.parse(String(params.payload||'{}')),lock=LockService.getScriptLock();
     lock.waitLock(10000);
     var resultado;
     try {
-      if(tipo==='status') resultado=atualizarStatusPedidoAdmin_(payload);
-      else if(tipo==='notification') resultado=marcarNotificacaoAdmin_(payload);
-      else if(tipo==='password') resultado=alterarSenhaAdmin_(payload);
-      else if(tipo==='catalog') resultado=atualizarCatalogoAdmin_(payload);
-    } finally {
-      if(lock.hasLock()) lock.releaseLock();
-    }
+      if(tipo==='status')resultado=atualizarStatusPedidoAdmin_(payload,sessao);
+      else if(tipo==='notification')resultado=marcarNotificacaoAdmin_(payload);
+      else if(tipo==='password')resultado=alterarSenhaAdmin_(payload);
+      else if(tipo==='catalog')resultado=atualizarCatalogoAdmin_(payload,sessao);
+      else if(tipo==='createStaff')resultado=criarUsuarioEquipeAdmin_(payload,sessao);
+      else if(tipo==='toggleStaff')resultado=alternarUsuarioEquipeAdmin_(payload,sessao);
+      else if(tipo==='bulkStatus')resultado=atualizarStatusEmLoteAdmin_(payload,sessao);
+      else if(tipo==='manualOrder')resultado=criarPedidoManualAdmin_(payload,sessao);
+      else if(tipo==='scheduleCatalog')resultado=programarCatalogoAdmin_(payload,sessao);
+      else throw new Error('Operação administrativa desconhecida.');
+    } finally {if(lock.hasLock())lock.releaseLock();}
     cache.put(cacheKey,JSON.stringify(resultado),300);
     return respostaTexto_(resultado);
   } catch(erro) {
-    var falha={ok:false,message:limparCampo_(erro && erro.message,180)||'Não foi possível concluir a operação.'};
-    try { cache.put(cacheKey,JSON.stringify(falha),300); } catch(ignorar) {}
+    var falha={ok:false,message:limparCampo_(erro&&erro.message,180)||'Não foi possível concluir a operação.'};
+    try{cache.put(cacheKey,JSON.stringify(falha),300);}catch(ignorar){}
     return respostaTexto_(falha);
   }
 }
@@ -1425,10 +1541,12 @@ function alterarSenhaAdmin_(payload) {
   return {ok:true,passwordChanged:true,message:'Senha alterada com sucesso. Faça login novamente com sua nova senha.'};
 }
 
-function atualizarStatusPedidoAdmin_(payload) {
+function atualizarStatusPedidoAdmin_(payload,sessao) {
   var orderId=limparCampo_(payload.orderId,60);
   var novoStatus=String(payload.status||'');
   if(GESTAO.STATUSES.indexOf(novoStatus)<0) throw new Error('Status inválido.');
+  if(sessao&&sessao.role==='cozinha'&&['Em preparação','Pronto para entrega'].indexOf(novoStatus)<0)throw new Error('O perfil Cozinha só pode avançar pedidos para preparação ou prontos.');
+  if(sessao&&sessao.role==='entrega'&&['Saiu para entrega','Entregue'].indexOf(novoStatus)<0)throw new Error('O perfil Entregas só pode atualizar a saída e a conclusão da entrega.');
   var local=linhaPedidoPorId_(orderId);
   if(!local) throw new Error('Pedido não encontrado.');
   var linha=local.row,aba=local.sheet;
@@ -1440,7 +1558,7 @@ function atualizarStatusPedidoAdmin_(payload) {
   aba.getRange(linha,5).setValue(novoStatus);
   var nota=limparCampo_(payload.note,300);
   abaGestao_(GESTAO.SHEETS.HISTORY).appendRow([
-    criarIdUnico_('HIS-'),orderId,agora,antigo,novoStatus,protegerTextoPlanilha_(nota),'Painel administrativo'
+    criarIdUnico_('HIS-'),orderId,agora,antigo,novoStatus,protegerTextoPlanilha_(nota),limparCampo_(sessao&&sessao.name,80)||'Painel administrativo'
   ]);
 
   var pedido={id:orderId,name:String(dados[5]||'')};
