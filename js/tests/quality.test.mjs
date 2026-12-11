@@ -692,7 +692,7 @@ test('painel administrativo: navegação resiliente e identidade visual responsi
  assert.match(extra,/admin-access-warning/);
  assert.match(extra,/tab\.hidden=false/);
  assert.ok(exists('admin/index.html'));
- assert.match(html,/css\/admin-redesign\.css\?v=20261211-3/);
+ assert.match(html,/css\/admin-redesign\.css\?v=20261211-4/);
  assert.match(html,/js\/admin-advanced\.js\?v=20261211-5/);
  assert.match(css,/@keyframes ti-rise/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
