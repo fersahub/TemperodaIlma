@@ -896,7 +896,15 @@ function obterSessaoAdmin_(token) {
   var versaoAtual=String(PropertiesService.getScriptProperties().getProperty(GESTAO.ADMIN_SESSION_VERSION_PROPERTY)||'1');
   if(salvo===versaoAtual)return {version:versaoAtual,role:'admin',userId:'master',name:'Administrador',username:'admin'};
   if(!salvo)return null;
-  try{var sessao=JSON.parse(salvo);return sessao&&String(sessao.version)===versaoAtual?sessao:null;}catch(e){return null;}
+  try{
+    var sessao=JSON.parse(salvo);
+    if(!sessao||String(sessao.version)!==versaoAtual)return null;
+    if(sessao.userId&&sessao.userId!=='master'){
+      var usuario=buscarUsuarioEquipe_(String(sessao.username||''));
+      if(!usuario||usuario.ativo!==true||usuario.id!==sessao.userId)return null;
+    }
+    return sessao;
+  }catch(e){return null;}
 }
 function validarSessaoAdmin_(token) {return Boolean(obterSessaoAdmin_(token));}
 function permissaoAdmin_(sessao,capacidade) {
@@ -1508,8 +1516,9 @@ function executarOperacaoAdmin_(params,tipo) {
     if(!/^[A-Fa-f0-9-]{20,50}$/.test(operationId))throw new Error('Identificação da operação inválida.');
     var sessao=obterSessaoAdmin_(params.token);
     if(!sessao)throw new Error('Sessão inválida ou expirada.');
-    var capacidades={status:'orders',notification:'notifications',password:'team',catalog:'catalog',createStaff:'team',toggleStaff:'team',bulkStatus:'bulk',manualOrder:'manualOrder',scheduleCatalog:'schedule'};
-    if(!permissaoAdmin_(sessao,capacidades[tipo]||'adminOnly'))throw new Error('Seu perfil não tem permissão para esta operação.');
+    var capacidade=tipo==='status'?(sessao.role==='cozinha'?'kitchenStatus':sessao.role==='entrega'?'deliveryStatus':'orders'):
+      ({notification:'notifications',password:'team',catalog:'catalog',createStaff:'team',toggleStaff:'team',bulkStatus:'bulk',manualOrder:'manualOrder',scheduleCatalog:'schedule'}[tipo]||'adminOnly');
+    if(!permissaoAdmin_(sessao,capacidade))throw new Error('Seu perfil não tem permissão para esta operação.');
     var payload=JSON.parse(String(params.payload||'{}')),lock=LockService.getScriptLock();
     lock.waitLock(10000);
     var resultado;
