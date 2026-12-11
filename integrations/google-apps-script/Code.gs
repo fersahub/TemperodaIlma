@@ -1241,7 +1241,7 @@ function obterDadosPainelAdmin_(sessao) {
   });
   noticeRows.forEach(function(r) {
     var id=String(r[1]||'');if(!selectedIds[id])return;
-    if(!noticeByOrder[id])noticeByOrder[id]={id:String(r[0]),createdAt:formatarDataPainel_(r[2]),status:String(r[6]),message:String(r[5])};
+    noticeByOrder[id]={id:String(r[0]),createdAt:formatarDataPainel_(r[2]),status:String(r[6]),message:String(r[5])};
   });
   historyRows.forEach(function(r) {
     var id=String(r[1]||'');if(!selectedIds[id])return;
@@ -1304,7 +1304,7 @@ function obterDadosPainelAdmin_(sessao) {
       .map(function(o){return {id:o.id,createdAt:o.createdAt,status:o.status,items:o.items,observations:o.observations,history:o.history};});
   } else if(sessao.role==='entrega') {
     orders=orders.filter(function(o){return ['Pronto para entrega','Saiu para entrega'].indexOf(o.status)>=0;})
-      .map(function(o){return {id:o.id,createdAt:o.createdAt,status:o.status,name:o.name,phone:o.phone,cep:o.cep,street:o.street,number:o.number,complement:o.complement,neighborhood:o.neighborhood,city:o.city,deliveryDate:o.deliveryDate,observations:o.observations,items:o.items,history:o.history};});
+      .map(function(o){return {id:o.id,createdAt:o.createdAt,status:o.status,name:o.name,phone:o.phone,cep:o.cep,street:o.street,number:o.number,complement:o.complement,neighborhood:o.neighborhood,city:o.city,deliveryDate:o.deliveryDate,observations:o.observations,payment:o.payment,changeFor:o.changeFor,subtotal:o.subtotal,shipping:o.shipping,total:o.total,items:o.items,history:o.history};});
   } else if(sessao.role==='cardapio') orders=[];
   var canCatalog=permissaoAdmin_(sessao,'catalog');
   var canManual=permissaoAdmin_(sessao,'manualOrder');
