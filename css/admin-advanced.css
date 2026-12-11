@@ -111,3 +111,17 @@
   .admin-table{min-width:500px}
   .kanban-board{grid-auto-columns:minmax(230px,82vw)}
 }
+
+.order-card{grid-template-columns:26px 1.05fr 1.25fr .75fr .9fr 120px}
+.order-select-label{grid-column:1;grid-row:1}
+#manual-order-modal{align-items:center;justify-content:center;padding:18px}
+@media(max-width:600px){
+  .order-card{grid-template-columns:22px minmax(0,1fr) auto;gap:7px}
+  .order-select-label{grid-column:1;grid-row:1/4}
+  .order-main{grid-column:2;grid-row:1}
+  .order-customer{grid-column:2;grid-row:2}
+  .order-value{grid-column:3;grid-row:1;text-align:right}
+  .order-status{grid-column:2!important;grid-row:3}
+  .order-open{grid-column:3!important;grid-row:3!important}
+  #manual-order-modal{align-items:flex-end;justify-content:center;padding:0}
+}
