@@ -712,6 +712,20 @@ test('painel administrativo: workspace completo com navegação lateral e atalho
  assert.match(css,/\.dashboard-hero/);
  assert.match(css,/@media\(max-width:760px\)/);
 });
+test('painel administrativo: abertura animada usa a logo oficial e respeita movimento reduzido',()=>{
+ const html=read('admin.html'),js=read('js/admin-splash.js'),css=read('css/admin-redesign.css');
+ assert.match(html,/id="admin-splash"/);
+ assert.match(html,/assets\/images\/marca\/LOGO\.PNG/);
+ assert.match(html,/js\/admin-splash\.js\?v=20261211-1/);
+ assert.match(html,/css\/admin-redesign\.css\?v=20261211-4/);
+ assert.match(js,/tempero_admin_splash_seen/);
+ assert.match(js,/prefers-reduced-motion/);
+ assert.match(js,/is-leaving/);
+ assert.match(css,/\.admin-splash-logo-wrap/);
+ assert.match(css,/@keyframes adminLogoReveal/);
+ assert.match(css,/@keyframes adminProgress/);
+ assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
+});
 test('painel administrativo: cadastro e redefinição de senha usam código temporário de uso único',()=>{
  const html=read('admin.html'),js=read('js/admin.js'),backend=read('integrations/google-apps-script/Code.gs');
  assert.match(html,/id="setup-password-open"/);
