@@ -106,8 +106,17 @@
     const financeVisible=canAccess('reports');
     ['stat-order-value-card','stat-ticket-card'].forEach(id=>{const el=$(id);if(el)el.hidden=!financeVisible;});
   }
+  function renderWorkspaceHeader() {
+    const now=new Date(),hour=now.getHours();
+    const greeting=hour<12?'Bom dia!':hour<18?'Boa tarde!':'Boa noite!';
+    const title=$('dashboard-greeting'),date=$('dashboard-date'),updated=$('overview-updated');
+    if(title)title.textContent=greeting;
+    if(date)date.textContent=now.toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});
+    if(updated){const last=$('last-updated');updated.textContent=last&&last.textContent!=='—'?last.textContent:now.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});}
+  }
   function renderOverview() {
     if(!data)return;
+    renderWorkspaceHeader();
     const st=data.stats||{};
     $('stat-today').textContent=st.today||0;
     $('stat-month').textContent=st.thisMonth||0;
@@ -375,6 +384,7 @@
   }
   document.addEventListener('DOMContentLoaded',()=>{
     initFilters();
+    document.querySelectorAll('[data-jump-tab]').forEach(button=>button.addEventListener('click',()=>window.AdminPainel&&window.AdminPainel.ativarAba(button.dataset.jumpTab)));
     $('catalog-schedule-form')?.addEventListener('submit',async event=>{
       event.preventDefault();
       const local=$('schedule-catalog-date').value;
