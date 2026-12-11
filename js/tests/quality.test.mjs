@@ -420,7 +420,7 @@ test('painel administrativo: arquivos, autenticação e sessão não expõem seg
  assert.match(js,/adminLogin/);
  assert.match(js,/function concluirBoasVindas\(data\)/);
  assert.match(js,/Bem-vindo, '\+firstName/);
- assert.match(css,/\.admin-login-loading\.is-visible/);
+ assert.match(read('css/admin-redesign.css'),/\.admin-login-loading\.is-visible/);
  assert.match(js,/localStorage\.setItem\('tempero_admin_token'/);
  assert.match(js,/localStorage\.getItem\('tempero_admin_token'/);
  assert.match(js,/crypto\.subtle/);
