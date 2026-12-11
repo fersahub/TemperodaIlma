@@ -70,7 +70,7 @@
         }
         throw new Error(detail || 'O Apps Script não confirmou a disponibilidade do serviço.');
       }
-      const versaoEsperada=health.service==='Tempero da Ilma API independente'?'2026.11.26.1':'2026.12.11.2';
+      const versaoEsperada=health.service==='Tempero da Ilma API independente'?'2026.11.26.1':'2026.12.11.3';
       if(health.apiVersion!==versaoEsperada) {
         throw new Error('A API respondeu com uma versão diferente da esperada ('+String(health.apiVersion||'sem versão')+'). Confira a publicação e a URL configurada no site.');
       }
